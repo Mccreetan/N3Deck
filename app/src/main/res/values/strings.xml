@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">N3 控制台</string>
+    <string name="accessibility_label">N3 控制台 · 快捷操作</string>
+    <string name="accessibility_desc">用于执行返回、主屏、通知栏、截屏、滑动等系统快捷操作。仅在按下妙联宝 N3 按键或旋钮时触发，不读取屏幕内容。</string>
+    <string name="notification_listener_label">N3 控制台 · 媒体控制</string>
+    <string name="channel_name">N3 设备连接</string>
+    <string name="channel_desc">妙联宝 N3 连接状态与后台运行提示</string>
+</resources>

@@ -1,0 +1,18 @@
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+/build/
+/app/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+
+# 签名与本地密钥
+keystore/
+*.jks
+*.keystore
+
+# 系统文件
+Thumbs.db

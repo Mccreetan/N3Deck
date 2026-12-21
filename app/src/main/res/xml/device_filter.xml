@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 妙联宝 N3 各硬件版本（含同主板兼容型号）的 USB VID/PID（十进制） -->
+<resources>
+    <!-- 妙联宝 N3 原始版 / 国际版 -->
+    <usb-device vendor-id="26115" product-id="4098" />
+    <usb-device vendor-id="26115" product-id="4099" />
+    <!-- 妙联宝 N3 V2 -->
+    <usb-device vendor-id="61167" product-id="10537" />
+    <!-- 妙联宝 N3 V2.5 -->
+    <usb-device vendor-id="5376" product-id="12289" />
+    <!-- 妙联宝 N3E 系列 -->
+    <usb-device vendor-id="26114" product-id="4096" />
+    <usb-device vendor-id="26114" product-id="4098" />
+    <usb-device vendor-id="26114" product-id="4099" />
+    <usb-device vendor-id="26114" product-id="10537" />
+    <!-- Ajazz AKP03 等同主板兼容型号 -->
+    <usb-device vendor-id="768" product-id="4097" />
+    <usb-device vendor-id="768" product-id="4099" />
+</resources>

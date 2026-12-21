@@ -1,0 +1,133 @@
+package com.n3deck.app.usb
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class N3ProtocolTest {
+
+    private fun ascii(buf: ByteArray, from: Int, len: Int): String =
+        String(buf, from, len, Charsets.US_ASCII)
+
+    private fun ack(code: Int, state: Int): ByteArray =
+        ByteArray(N3Protocol.IN_REPORT_SIZE).also {
+            it[0] = 0x41; it[1] = 0x43; it[2] = 0x4B // "ACK"
+            it[9] = (code and 0xFF).toByte()
+            it[10] = (state and 0xFF).toByte()
+        }
+
+    @Test
+    fun disconnect_frame() {
+        val f = N3Protocol.cmdDisconnect()
+        assertEquals(N3Protocol.REPORT_SIZE, f.size)
+        assertEquals(0, f[0].toInt())
+        assertArrayEquals(byteArrayOf(0x43, 0x52, 0x54, 0x00, 0x00), f.copyOfRange(1, 6))
+        assertEquals("DIS", ascii(f, 6, 3))
+    }
+
+    @Test
+    fun brightness_frame() {
+        val f = N3Protocol.cmdBrightness(70)
+        assertEquals(N3Protocol.REPORT_SIZE, f.size)
+        assertEquals("LIG", ascii(f, 6, 3))
+        assertEquals(0, f[9].toInt())
+        assertEquals(0, f[10].toInt())
+        assertEquals(70, f[11].toInt() and 0xFF)
+    }
+
+    @Test
+    fun brightness_is_clamped() {
+        assertEquals(100, N3Protocol.cmdBrightness(300)[11].toInt() and 0xFF)
+        assertEquals(0, N3Protocol.cmdBrightness(-5)[11].toInt() and 0xFF)
+    }
+
+    @Test
+    fun clear_all_and_clear_key_frames() {
+        val all = N3Protocol.cmdClearAll()
+        assertEquals("CLE", ascii(all, 6, 3))
+        assertEquals(0xFF, all[12].toInt() and 0xFF)
+
+        val key2 = N3Protocol.cmdClearKey(2)
+        assertEquals("CLE", ascii(key2, 6, 3))
+        assertEquals(0x03, key2[12].toInt() and 0xFF)
+    }
+
+    @Test
+    fun stop_and_heartbeat_frames() {
+        assertEquals("STP", ascii(N3Protocol.cmdStop(), 6, 3))
+        assertEquals("CONNECT", ascii(N3Protocol.cmdHeartbeat(), 6, 7))
+    }
+
+    @Test
+    fun image_header_frame() {
+        val f = N3Protocol.cmdImageHeader(key = 2, imageSize = 0x1234)
+        assertEquals("BAT", ascii(f, 6, 3))
+        assertEquals(0, f[9].toInt())
+        assertEquals(0, f[10].toInt())
+        assertEquals(0x12, f[11].toInt() and 0xFF) // 长度高字节
+        assertEquals(0x34, f[12].toInt() and 0xFF) // 长度低字节
+        assertEquals(3, f[13].toInt())             // key + 1
+    }
+
+    @Test
+    fun image_chunk_has_report_id_and_payload() {
+        val jpeg = ByteArray(1024) { (it % 251).toByte() }
+        val f = N3Protocol.imageChunk(jpeg)
+        assertEquals(1025, f.size)
+        assertEquals(0, f[0].toInt())
+        assertArrayEquals(jpeg, f.copyOfRange(1, 1025))
+    }
+
+    @Test
+    fun parse_lcd_keys() {
+        assertEquals(N3Event.Key(0, true), N3Protocol.parseEvent(ack(0x01, 0x01)))
+        assertEquals(N3Event.Key(5, false), N3Protocol.parseEvent(ack(0x06, 0x02)))
+    }
+
+    @Test
+    fun parse_bottom_buttons() {
+        assertEquals(N3Event.Key(6, true), N3Protocol.parseEvent(ack(0x25, 0x01)))
+        assertEquals(N3Event.Key(7, false), N3Protocol.parseEvent(ack(0x30, 0x02)))
+        assertEquals(N3Event.Key(8, true), N3Protocol.parseEvent(ack(0x31, 0x01)))
+    }
+
+    @Test
+    fun parse_knob_press() {
+        assertEquals(N3Event.Key(9, true), N3Protocol.parseEvent(ack(0x33, 0x01)))
+        assertEquals(N3Event.Key(10, false), N3Protocol.parseEvent(ack(0x34, 0x02)))
+        assertEquals(N3Event.Key(11, true), N3Protocol.parseEvent(ack(0x35, 0x01)))
+    }
+
+    @Test
+    fun parse_knob_rotate() {
+        assertEquals(N3Event.KnobRotate(0, -1), N3Protocol.parseEvent(ack(0x90, 0x00)))
+        assertEquals(N3Event.KnobRotate(0, 1), N3Protocol.parseEvent(ack(0x91, 0x00)))
+        assertEquals(N3Event.KnobRotate(1, -1), N3Protocol.parseEvent(ack(0x60, 0x00)))
+        assertEquals(N3Event.KnobRotate(1, 1), N3Protocol.parseEvent(ack(0x61, 0x00)))
+        assertEquals(N3Event.KnobRotate(2, -1), N3Protocol.parseEvent(ack(0x50, 0x00)))
+        assertEquals(N3Event.KnobRotate(2, 1), N3Protocol.parseEvent(ack(0x51, 0x00)))
+    }
+
+    @Test
+    fun ignore_ack_and_foreign_packets() {
+        assertNull(N3Protocol.parseEvent(ack(0xFF, 0x01)))
+        assertNull(N3Protocol.parseEvent(ack(0x00, 0x00)))
+        val foreign = ByteArray(N3Protocol.IN_REPORT_SIZE).also {
+            it[0] = 0x00; it[1] = 0x01; it[2] = 0x02
+            it[9] = 0x01; it[10] = 0x01
+        }
+        assertNull(N3Protocol.parseEvent(foreign))
+        assertNull(N3Protocol.parseEvent(ByteArray(5)))
+    }
+
+    @Test
+    fun unknown_code_becomes_raw() {
+        val e = N3Protocol.parseEvent(ack(0x77, 0x01))
+        assertTrue(e is N3Event.Raw)
+        e as N3Event.Raw
+        assertEquals(0x77, e.code)
+        assertEquals(0x01, e.state)
+    }
+}
