@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.graphics.BitmapFactory
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.os.Build
@@ -604,8 +605,12 @@ class N3Service : Service() {
             this, 0, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val largeIcon = runCatching {
+            BitmapFactory.decodeResource(resources, R.drawable.ic_notif_large)
+        }.getOrNull()
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_n3)
+            .apply { if (largeIcon != null) setLargeIcon(largeIcon) }
             .setContentTitle("N3 控制台")
             .setContentText(text)
             .setContentIntent(pi)
