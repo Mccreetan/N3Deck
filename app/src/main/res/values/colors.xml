@@ -6,6 +6,7 @@
     <color name="text_primary">#EDF1F7</color>
     <color name="text_secondary">#93A0B4</color>
     <color name="accent">#FFC857</color>
+    <color name="ic_launcher_background">#2E333D</color>
     <color name="green">#5BD48A</color>
     <color name="orange">#FFA94D</color>
     <color name="red">#FF6B6B</color>

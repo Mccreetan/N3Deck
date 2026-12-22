@@ -8,7 +8,7 @@
 
 N3 在手机眼里是一个**厂商自定义 HID 设备**（不是标准键盘），按键也不会产生普通按键码，所以手机原生完全没法用。本项目自己实现了 N3 的 USB HID 协议（初始化、亮度、LCD 图标分包下发、心跳、按键/旋钮事件解析），再由 App 把事件映射成安卓系统动作。
 
-- 包名：`com.n3deck.app`　应用名：`N3 控制台`　版本：`1.1.0`
+- 包名：`com.n3deck.app`　应用名：`N3 控制台`　版本：`1.1.1`
 - 最低系统：Android 8.0（API 26），目标 Android 13（API 33，便于车机侧载）
 - 纯本地运行：不联网、不需要电脑、不需要 Root、不需要装驱动
 - 技术栈：Kotlin + AGP 8.5.2 + Gradle 8.7，无第三方 SDK
@@ -152,7 +152,7 @@ N3 上的 **12 个可交互控件**全部可自定义：
 
 ### 5.1 装到车机上
 
-1. 把 `N3Deck-v1.1.0-release.apk` 拷到 U 盘 → 插车机 USB → 用文件管理器点击安装；或用车机自带浏览器下载后安装。
+1. 把 `N3Deck-v1.1.1-release.apk` 拷到 U 盘 → 插车机 USB → 用文件管理器点击安装；或用车机自带浏览器下载后安装。
 2. 允许「安装未知来源应用」。部分 DiLink 版本对侧载有 `targetSdk ≤ 33` 的限制，所以 v1.1.0 起 targetSdk 已从 34 降到 **33**（compileSdk 仍是 34）；若提示解析包错误，先确认用的是 v1.1.0 的包。
 3. 装好后按「二、安装与上手」把 OTG、通知、无障碍等权限给上（车机上插 N3 时通常不需要 OTG 转接，直接用车机 USB 口）。
 
@@ -340,7 +340,7 @@ keytool -genkeypair -keystore keystore/release.jks -alias n3deck \
 
 ### 构建验证记录
 
-- v1.1.0：`testDebugUnitTest` **34 项全部通过**（协议 13 + 配置 4 + 启动冒烟 2 + 车机空调 / 广播 15），`assembleDebug` / `assembleRelease` 均通过，release 包 apksigner 验签通过（SHA-256 `2fd7a87e…fda7e4`）。
+- v1.1.1：`testDebugUnitTest` **34 项全部通过**（协议 13 + 配置 4 + 启动冒烟 2 + 车机空调 / 广播 15），`assembleDebug` / `assembleRelease` 均通过，release 包 apksigner 验签通过（SHA-256 `2fd7a87e…fda7e4`）。
 
 - v1.0.1：`./gradlew testDebugUnitTest`：**19 项全部通过**（协议帧 13 + 配置模型 4 + 两个 Activity 启动冒烟测试）
 - v1.0.1：`./gradlew assembleDebug` / `assembleRelease`：均编译成功，release 通过 `lintVitalRelease`
@@ -372,6 +372,10 @@ keytool -genkeypair -keystore keystore/release.jks -alias n3deck \
 ---
 
 ## 附录、版本变更
+
+### v1.1.1（新图标）
+
+- 全新应用图标：深色圆角正方形底 + 居中一只带琥珀色指示线的旋钮；同时补齐 Android 8+ 自适应图标（`mipmap-anydpi-v26`，纯色底 `#2E333D` + 旋钮前景），各密度 PNG 均已生成。
 
 ### v1.1.0（车机增强：空调 + 广播）
 
