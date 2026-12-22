@@ -101,6 +101,13 @@ object ActionExecutor {
                 ActionType.AC_TEMP_DOWN -> HvacController.nudgeTemp(app, acCfg, -1)
                 ActionType.AC_FAN_UP -> HvacController.nudgeFan(app, acCfg, 1)
                 ActionType.AC_FAN_DOWN -> HvacController.nudgeFan(app, acCfg, -1)
+                ActionType.AC_MODE_TOGGLE -> HvacController.toggleAcMode(app, acCfg)
+                ActionType.SEAT_HEAT_CYCLE -> HvacController.seatCycle(app, acCfg, heat = true)
+                ActionType.SEAT_HEAT_UP -> HvacController.seatStep(app, acCfg, heat = true, delta = 1)
+                ActionType.SEAT_HEAT_DOWN -> HvacController.seatStep(app, acCfg, heat = true, delta = -1)
+                ActionType.SEAT_VENT_CYCLE -> HvacController.seatCycle(app, acCfg, heat = false)
+                ActionType.SEAT_VENT_UP -> HvacController.seatStep(app, acCfg, heat = false, delta = 1)
+                ActionType.SEAT_VENT_DOWN -> HvacController.seatStep(app, acCfg, heat = false, delta = -1)
 
                 ActionType.SEND_BROADCAST -> {
                     if (!BroadcastSender.send(app, action)) {

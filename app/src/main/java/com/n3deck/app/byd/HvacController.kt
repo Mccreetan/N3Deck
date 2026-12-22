@@ -36,6 +36,19 @@ object HvacMath {
         t != null && t >= cfg.tempMin - 2f && t <= cfg.tempMax + 2f
 }
 
+/** 座椅加热/通风档位的纯计算：0=关，1..max=档位 */
+object SeatMath {
+    /** 开关循环：关 → 1 → 2 → … → max → 关 */
+    fun cycle(cur: Int, max: Int): Int {
+        val m = max.coerceAtLeast(1)
+        val c = cur.coerceIn(0, m)
+        return if (c >= m) 0 else c + 1
+    }
+
+    fun step(cur: Int, delta: Int, max: Int): Int =
+        (cur + delta).coerceIn(0, max.coerceAtLeast(1))
+}
+
 data class HvacState(
     val powerOn: Boolean?,
     val temp: Float?,
@@ -59,11 +72,17 @@ object HvacController {
     private var cacheTemp: Float? = null
     private var cacheFan: Int? = null
     private var cachePower: Boolean? = null
+    private var cacheAcMode: Int? = null
+    private var cacheSeatHeat: Int = 0
+    private var cacheSeatVent: Int = 0
 
     fun resetCache() {
         cacheTemp = null
         cacheFan = null
         cachePower = null
+        cacheAcMode = null
+        cacheSeatHeat = 0
+        cacheSeatVent = 0
     }
 
     fun readState(ctx: Context, cfg: HvacConfig): HvacState {
@@ -166,6 +185,97 @@ object HvacController {
         }
     }
 
+    /** 制冷 / 制热切换：读当前模式（读不到用缓存），切到另一种 */
+    fun toggleAcMode(ctx: Context, cfg: HvacConfig): String {
+        val cool = cfg.acModeCoolValue
+        val heat = cfg.acModeHeatValue
+        val cur = BydAcBridge.readAcMode(ctx, cfg)?.also { cacheAcMode = it }
+            ?: cacheAcMode
+            ?: cool
+        val target = if (cur == heat) cool else heat
+        val toHeat = target == heat
+        val vars = mapOf(
+            "mode" to target.toString(),
+            "power" to "1",
+            "temp" to HvacMath.fmtTemp(currentTemp(ctx, cfg)).removeSuffix("℃"),
+            "level" to currentFan(ctx, cfg).toString(),
+            "area" to cfg.area.toString(),
+            "source" to cfg.source.toString()
+        )
+        val what = if (toHeat) "切换到制热" else "切换到制冷"
+        val template = if (toHeat) cfg.bcHeat else cfg.bcCool
+        val ok = dispatch(ctx, cfg, what, template, vars) { BydAcBridge.setAcMode(ctx, cfg, target) }
+        return if (ok) {
+            cacheAcMode = target
+            val msg = if (toHeat) "已切换到制热" else "已切换到制冷"
+            if (cfg.showToast) toast(ctx, msg)
+            msg
+        } else {
+            failWithHint(
+                ctx, what, template,
+                "制冷/制热切换失败：车机上未找到冷热模式接口，可在「车机空调与广播」里填写方法名或广播 action（详见日志）"
+            )
+        }
+    }
+
+    // ── 座椅加热 / 通风 ──────────────────────────────────────────────────────
+
+    /** 开关循环：关 → 1 档 → … → 最大档 → 关 */
+    fun seatCycle(ctx: Context, cfg: HvacConfig, heat: Boolean): String {
+        val cur = BydSeatBridge.readLevel(ctx, cfg, heat) ?: curSeat(heat)
+        return applySeat(ctx, cfg, heat, SeatMath.cycle(cur, cfg.seatMaxLevel))
+    }
+
+    /** 档位 +1 / -1（0=关） */
+    fun seatStep(ctx: Context, cfg: HvacConfig, heat: Boolean, delta: Int): String {
+        if (delta == 0) return ""
+        val cur = BydSeatBridge.readLevel(ctx, cfg, heat) ?: curSeat(heat)
+        val target = SeatMath.step(cur, delta, cfg.seatMaxLevel)
+        if (target == cur) {
+            val msg = "${cfg.seatLabel}座椅${if (heat) "加热" else "通风"}已到${if (delta > 0) "最高" else "最低"}档"
+            if (cfg.showToast) toast(ctx, msg)
+            return msg
+        }
+        return applySeat(ctx, cfg, heat, target)
+    }
+
+    private fun curSeat(heat: Boolean): Int = if (heat) cacheSeatHeat else cacheSeatVent
+
+    private fun applySeat(ctx: Context, cfg: HvacConfig, heat: Boolean, level: Int): String {
+        val fn = if (heat) "加热" else "通风"
+        val label = "${cfg.seatLabel}座椅$fn"
+        val vars = mapOf(
+            "level" to level.toString(),
+            "seat" to cfg.seatValue.toString(),
+            "max" to cfg.seatMaxLevel.toString(),
+            "source" to cfg.source.toString(),
+            "area" to cfg.area.toString(),
+            "power" to if (level > 0) "1" else "0"
+        )
+        val what = if (level == 0) "$label 关闭" else "$label $level 档"
+        val template = if (heat) cfg.bcSeatHeat else cfg.bcSeatVent
+        val ok = dispatch(ctx, cfg, what, template, vars) { BydSeatBridge.setLevel(ctx, cfg, heat, level) }
+        return if (ok) {
+            if (heat) {
+                cacheSeatHeat = level
+                if (level > 0) cacheSeatVent = 0
+            } else {
+                cacheSeatVent = level
+                if (level > 0) cacheSeatHeat = 0
+            }
+            val msg = if (level == 0) "$label 已关闭" else "$label $level 档"
+            if (cfg.showToast) toast(ctx, msg)
+            msg
+        } else {
+            val detail = BydSeatBridge.lastError() ?: BydAcBridge.lastError()
+            N3Service.log("HVAC", "座椅 SDK 调用失败：$what · ${detail ?: "未知原因"}")
+            failWithHint(
+                ctx, what, template,
+                "座椅$fn 下发失败（${detail ?: "未找到接口"}）：可在「车机空调与广播」手动填写方法名，或到调试页点「探测座椅接口」查看候选方法"
+            )
+        }
+    }
+
     // ── 内部 ────────────────────────────────────────────────────────────────
 
     private fun currentTemp(ctx: Context, cfg: HvacConfig): Float {
@@ -235,6 +345,13 @@ object HvacController {
         val ok = BroadcastSender.sendRaw(ctx, template, cfg.bcExtras, "", vars)
         if (ok) N3Service.log("HVAC", "广播已下发：$what")
         return ok
+    }
+
+    private fun failWithHint(ctx: Context, what: String, template: String, hint: String): String {
+        val msg = if (template.isBlank()) hint else "${what}下发失败，详见日志"
+        toast(ctx, msg)
+        N3Service.log("HVAC", msg)
+        return msg
     }
 
     private fun fail(ctx: Context, what: String, template: String): String {

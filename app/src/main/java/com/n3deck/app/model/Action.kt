@@ -61,6 +61,13 @@ enum class ActionType(
     AC_TEMP_DOWN("空调温度 -", "温度-", "🌡", ActionCategory.HVAC),
     AC_FAN_UP("空调风量 +", "风量+", "🌀", ActionCategory.HVAC),
     AC_FAN_DOWN("空调风量 -", "风量-", "🌀", ActionCategory.HVAC),
+    AC_MODE_TOGGLE("制冷 / 制热切换", "冷热", "☀", ActionCategory.HVAC),
+    SEAT_HEAT_CYCLE("座椅加热 开关 / 切档", "加热", "♨", ActionCategory.HVAC),
+    SEAT_HEAT_UP("座椅加热 档位 +", "加热+", "♨", ActionCategory.HVAC),
+    SEAT_HEAT_DOWN("座椅加热 档位 -", "加热-", "♨", ActionCategory.HVAC),
+    SEAT_VENT_CYCLE("座椅通风 开关 / 切档", "通风", "💨", ActionCategory.HVAC),
+    SEAT_VENT_UP("座椅通风 档位 +", "通风+", "💨", ActionCategory.HVAC),
+    SEAT_VENT_DOWN("座椅通风 档位 -", "通风-", "💨", ActionCategory.HVAC),
 
     SEND_BROADCAST("发送广播（自定义 Intent）", "广播", "📡", ActionCategory.SIGNAL),
 
@@ -113,7 +120,10 @@ data class Action(
             else -> "广播 $arg"
         }
         ActionType.AC_TEMP_UP, ActionType.AC_TEMP_DOWN,
-        ActionType.AC_FAN_UP, ActionType.AC_FAN_DOWN, ActionType.AC_POWER_TOGGLE ->
+        ActionType.AC_FAN_UP, ActionType.AC_FAN_DOWN, ActionType.AC_POWER_TOGGLE,
+        ActionType.AC_MODE_TOGGLE,
+        ActionType.SEAT_HEAT_CYCLE, ActionType.SEAT_HEAT_UP, ActionType.SEAT_HEAT_DOWN,
+        ActionType.SEAT_VENT_CYCLE, ActionType.SEAT_VENT_UP, ActionType.SEAT_VENT_DOWN ->
             "${type.label}（参数在「车机空调与广播」中设置）"
         else -> type.label
     }

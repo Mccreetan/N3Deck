@@ -1,6 +1,7 @@
 package com.n3deck.app.byd
 
 import android.content.Context
+import com.n3deck.app.model.HvacConfig
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 
@@ -100,6 +101,112 @@ object BydAcBridge {
     fun setPower(ctx: Context, source: Int, on: Boolean): Int? =
         if (on) call(ctx, 1, "start", ints = intArrayOf(source))
         else call(ctx, 1, "stop", ints = intArrayOf(source))
+
+    // ── 制冷 / 制热模式 ───────────────────────────────────────────────────────
+    // 公开的 BYD OpenAPI 文档没有给出"冷热模式"的标准方法名，不同年款 ROM 命名也不一致，
+    // 因此这里按候选名逐个尝试，并允许用户在设置里手动填写方法名覆盖。
+
+    private val MODE_GET_METHODS = arrayOf(
+        "getAcMode", "getAcWorkMode", "getAcCoolHeatMode", "getAcColdHotMode",
+        "getAcCoolHotMode", "getAcModeType", "getAcHumidityMode"
+    )
+    private val MODE_SET_METHODS = arrayOf(
+        "setAcMode", "setAcWorkMode", "setAcCoolHeatMode", "setAcColdHotMode",
+        "setAcCoolHotMode", "setAcModeType"
+    )
+
+    /** 读取当前冷热模式（原始值，由 HvacConfig.acModeCoolValue / acModeHeatValue 解释） */
+    fun readAcMode(ctx: Context, cfg: HvacConfig): Int? {
+        val override = cfg.acModeGetMethod.trim()
+        if (override.isNotEmpty()) {
+            return callByName(ctx, override, cfg.source, null)
+        }
+        for (n in MODE_GET_METHODS) {
+            val v = callByName(ctx, n, cfg.source, null)
+            if (v != null) return v
+        }
+        return null
+    }
+
+    /** 写入冷热模式：mode 为原始编码值（如 0=制冷 1=制热，可配置） */
+    fun setAcMode(ctx: Context, cfg: HvacConfig, mode: Int): Int? {
+        val override = cfg.acModeSetMethod.trim()
+        if (override.isNotEmpty()) {
+            val r = callByName(ctx, override, cfg.source, mode)
+            if (r != null) return r
+            lastError = "override ${override}: ${lastError ?: "调用失败"}"
+            return null
+        }
+        var last: String? = null
+        for (n in MODE_SET_METHODS) {
+            val r = callByName(ctx, n, cfg.source, mode)
+            if (r != null) return r
+            last = lastError ?: last
+        }
+        lastError = last
+        return null
+    }
+
+    /**
+     * 按名字调用一个返回 int 的方法，自动匹配实参个数：
+     *  setter 优先尝试 (source, value)，其次 (value)；
+     *  getter 优先尝试无参，其次 (source)。
+     */
+    private fun callByName(ctx: Context, name: String, source: Int, value: Int?): Int? {
+        val dev = ensure(ctx) ?: return null
+        val c = cls ?: return null
+        val candidates = c.methods.filter {
+            it.name == name && it.parameterCount <= 3 &&
+                it.parameterTypes.all { p -> p == Int::class.javaPrimitiveType || p == Integer::class.java }
+        }
+        if (candidates.isEmpty()) {
+            lastError = "NoSuchMethodException: $name"
+            return null
+        }
+        val ordered = if (value == null) {
+            candidates.sortedBy { it.parameterCount } // getter: 0 参 -> 1 参
+        } else {
+            // setter: 优先 (source, value) 即 2 个 int；其次 (value) 1 个 int；再次 (source, value, ...)
+            candidates.sortedBy { m ->
+                when (m.parameterCount) {
+                    2 -> 0
+                    1 -> 1
+                    else -> 2
+                }
+            }
+        }
+        for (m in ordered) {
+            val args: Array<Any> = when (m.parameterCount) {
+                0 -> emptyArray()
+                1 -> arrayOf((value ?: source) as Any)
+                2 -> if (value == null) arrayOf(source as Any, 0 as Any) else arrayOf(source as Any, value as Any)
+                else -> if (value == null) arrayOf(source as Any, 0 as Any, 0 as Any)
+                        else arrayOf(source as Any, value as Any, 0 as Any)
+            }
+            try {
+                val ret = m.invoke(dev, *args)
+                lastError = null
+                return (ret as? Int) ?: 0
+            } catch (t: Throwable) {
+                lastError = describe(t)
+            }
+        }
+        return null
+    }
+
+    /** 调试用：列出空调设备上 public 方法签名，便于在真机上核对方法名 */
+    fun dumpMethods(ctx: Context, filter: (String) -> Boolean = { true }): List<String> {
+        val dev = ensure(ctx) ?: return emptyList()
+        val c = cls ?: return emptyList()
+        return c.methods
+            .filter { filter(it.name) }
+            .map { m ->
+                val ps = m.parameterTypes.joinToString(",") { it.simpleName }
+                "${m.name}($ps)"
+            }
+            .distinct()
+            .sorted()
+    }
 
     // ── 反射调用核心 ─────────────────────────────────────────────────────────
 

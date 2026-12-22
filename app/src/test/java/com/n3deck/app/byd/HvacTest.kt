@@ -185,7 +185,7 @@ class HvacTest {
         val def = DeckConfig.default()
         assertEquals(KnobMode.AC_TEMP, def.knobs[0].mode)
         assertEquals(KnobMode.AC_FAN, def.knobs[2].mode)
-        assertEquals(ActionType.AC_POWER_TOGGLE, def.knobs[0].press.type)
+        assertEquals(ActionType.AC_MODE_TOGGLE, def.knobs[0].press.type)
 
         def.hvac.area = 2
         def.hvac.bcPower = "ac.power"

@@ -20,6 +20,7 @@ import com.google.android.material.checkbox.MaterialCheckBox
 import com.n3deck.app.N3Service
 import com.n3deck.app.R
 import com.n3deck.app.byd.BydAcBridge
+import com.n3deck.app.byd.BydSeatBridge
 import com.n3deck.app.byd.HvacController
 import com.n3deck.app.data.ConfigStore
 import com.n3deck.app.usb.UsbDeviceCatalog
@@ -134,6 +135,50 @@ class DebugActivity : AppCompatActivity() {
         }
         findViewById<MaterialButton>(R.id.btnAcPower).setOnClickListener {
             HvacController.togglePower(this, cfg()); refreshState()
+        }
+
+        // 新增：制冷/制热切换、座椅加热/通风、接口探测（直接挂到按钮所在容器末尾）
+        val panel = findViewById<MaterialButton>(R.id.btnAcPower).parent as? LinearLayout
+        if (panel != null) {
+            fun addBtn(text: String, onClick: () -> Unit) {
+                panel.addView(MaterialButton(this).apply {
+                    this.text = text
+                    textSize = 12f
+                    setOnClickListener { onClick() }
+                })
+            }
+            addBtn("制冷 / 制热切换") {
+                val r = HvacController.toggleAcMode(this, cfg())
+                refreshState()
+                tvAc.append("\n冷热切换：$r")
+            }
+            addBtn("座椅加热 开关/切档") {
+                val r = HvacController.seatCycle(this, cfg(), heat = true)
+                refreshState()
+                tvAc.append("\n座椅加热：$r")
+                BydSeatBridge.lastMethod?.let { tvAc.append(" · $it") }
+            }
+            addBtn("座椅通风 开关/切档") {
+                val r = HvacController.seatCycle(this, cfg(), heat = false)
+                refreshState()
+                tvAc.append("\n座椅通风：$r")
+                BydSeatBridge.lastMethod?.let { tvAc.append(" · $it") }
+            }
+            addBtn("探测 BYD 座椅 / 冷热接口") {
+                val seat = BydSeatBridge.dumpMethods(this)
+                val ac = BydAcBridge.dumpMethods(this) { n ->
+                    val l = n.lowercase()
+                    "mode" in l || "heat" in l || "cool" in l || "cold" in l || "compressor" in l
+                }
+                val text = buildString {
+                    append("空调设备存在=").append(BydAcBridge.isPresent())
+                    append("，座椅设备存在=").append(BydSeatBridge.isPresent())
+                    append("\n空调方法候选：").append(if (ac.isEmpty()) "（无）" else "\n" + ac.joinToString("\n"))
+                    append("\n座椅方法候选：").append(if (seat.isEmpty()) "（无）" else "\n" + seat.joinToString("\n"))
+                }
+                tvAc.text = text
+                N3Service.log("HVAC", "接口探测：" + text.replace("\n", " | "))
+            }
         }
     }
 

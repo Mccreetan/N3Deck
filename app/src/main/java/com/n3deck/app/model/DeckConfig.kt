@@ -147,8 +147,8 @@ class DeckConfig(
                 Action(ActionType.HOME),
                 Action(ActionType.RECENTS),
                 Action(ActionType.NOTIFICATIONS),
-                Action(ActionType.SCREENSHOT),
-                Action(ActionType.FLASHLIGHT)
+                Action(ActionType.SEAT_HEAT_CYCLE),
+                Action(ActionType.SEAT_VENT_CYCLE)
             )
             val page2 = mutableListOf(
                 Action(ActionType.MEDIA_PREV),
@@ -174,7 +174,7 @@ class DeckConfig(
             val knobs = mutableListOf(
                 KnobBinding(
                     mode = KnobMode.AC_TEMP,
-                    press = Action(ActionType.AC_POWER_TOGGLE)
+                    press = Action(ActionType.AC_MODE_TOGGLE)
                 ),
                 KnobBinding(mode = KnobMode.VOLUME, arg = "music", press = Action(ActionType.MEDIA_PLAY_PAUSE)),
                 KnobBinding(mode = KnobMode.AC_FAN)

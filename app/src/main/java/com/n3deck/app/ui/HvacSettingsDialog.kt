@@ -15,6 +15,7 @@ import com.n3deck.app.byd.BydAcBridge
 import com.n3deck.app.byd.HvacController
 import com.n3deck.app.model.HvacBackend
 import com.n3deck.app.model.HvacConfig
+import com.n3deck.app.model.SeatParamStyle
 
 /**
  * 「车机空调与广播」设置。
@@ -125,6 +126,62 @@ fun showHvacSettings(
     box.addView(fFanMin.first)
     box.addView(fFanMax.first)
 
+    // ── 制冷 / 制热 ────────────────────────────────────────────────────────
+    box.addView(carLabel(ctx, "制冷 / 制热切换（旋钮按下可绑定）", accent = true))
+    val fCoolVal = carField(ctx, "制冷对应的模式值", cfg.acModeCoolValue.toString(), numeric = true)
+    val fHeatVal = carField(ctx, "制热对应的模式值", cfg.acModeHeatValue.toString(), numeric = true)
+    val fAcModeSet = carField(
+        ctx, "冷热切换 SDK 方法名（留空=自动探测）", cfg.acModeSetMethod,
+        helper = "自动探测顺序：setAcMode / setAcWorkMode / setAcCoolHeatMode…"
+    )
+    val fAcModeGet = carField(ctx, "读取模式的方法名（留空=自动探测）", cfg.acModeGetMethod)
+    listOf(fCoolVal, fHeatVal, fAcModeSet, fAcModeGet).forEach { box.addView(it.first) }
+
+    // ── 座椅加热 / 通风 ────────────────────────────────────────────────────
+    box.addView(carLabel(ctx, "座椅加热 / 通风（左侧按键可绑定）", accent = true))
+    val seatSideSpinner = Spinner(ctx)
+    seatSideSpinner.adapter = ArrayAdapter(
+        ctx, android.R.layout.simple_spinner_dropdown_item, HvacConfig.SEAT_SIDES.map { it.second }
+    )
+    seatSideSpinner.setSelection(cfg.seatSide.coerceIn(0, 1), false)
+    box.addView(carLabel(ctx, "控制哪一侧座椅"))
+    box.addView(seatSideSpinner)
+    seatSideSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+        override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+            cfg.seatSide = HvacConfig.SEAT_SIDES[position].first
+        }
+
+        override fun onNothingSelected(parent: AdapterView<*>?) {}
+    }
+    val fSeatMax = carField(ctx, "座椅最高档位（1~5）", cfg.seatMaxLevel.toString(), numeric = true)
+    val fSeatDriver = carField(ctx, "主驾座位值", cfg.seatDriverValue.toString(), numeric = true)
+    val fSeatPassenger = carField(ctx, "副驾座位值", cfg.seatPassengerValue.toString(), numeric = true)
+    val seatStyleSpinner = Spinner(ctx)
+    seatStyleSpinner.adapter = ArrayAdapter(
+        ctx, android.R.layout.simple_spinner_dropdown_item, SeatParamStyle.values().map { it.label }
+    )
+    seatStyleSpinner.setSelection(SeatParamStyle.values().indexOf(cfg.seatParamStyle).coerceAtLeast(0), false)
+    box.addView(carLabel(ctx, "座椅 SDK 参数形式"))
+    box.addView(seatStyleSpinner)
+    seatStyleSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+        override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+            cfg.seatParamStyle = SeatParamStyle.values()[position]
+        }
+
+        override fun onNothingSelected(parent: AdapterView<*>?) {}
+    }
+    val fSeatHeatMethod = carField(
+        ctx, "座椅加热 setter 方法名（留空=自动探测）", cfg.seatHeatSetMethod,
+        helper = "自动探测含 heat 的 set 方法；调试页可点「探测 BYD 座椅 / 冷热接口」查看候选"
+    )
+    val fSeatVentMethod = carField(
+        ctx, "座椅通风 setter 方法名（留空=自动探测）", cfg.seatVentSetMethod,
+        helper = "自动探测含 ventil / vent 的 set 方法"
+    )
+    listOf(fSeatMax, fSeatDriver, fSeatPassenger, fSeatHeatMethod, fSeatVentMethod).forEach {
+        box.addView(it.first)
+    }
+
     // ── 状态读取 ────────────────────────────────────────────────────────────
     box.addView(carLabel(ctx, "当前状态（用来校准参数）", accent = true))
     val tvStatus = TextView(ctx).apply {
@@ -139,18 +196,25 @@ fun showHvacSettings(
 
     // ── 广播模板 ────────────────────────────────────────────────────────────
     box.addView(carLabel(ctx, "广播模板（SDK 不可用时的兜底）", accent = true))
-    box.addView(carLabel(ctx, "占位符：\${temp} \${tempRaw} \${level} \${power} \${area} \${source} \${delta}"))
+    box.addView(carLabel(ctx, "占位符：\${temp} \${tempRaw} \${level} \${power} \${area} \${source} \${delta} \${seat} \${mode}"))
 
     val fBcTempUp = carField(ctx, "温度 + 的 action", cfg.bcTempUp)
     val fBcTempDown = carField(ctx, "温度 - 的 action", cfg.bcTempDown)
     val fBcFanUp = carField(ctx, "风量 + 的 action", cfg.bcFanUp)
     val fBcFanDown = carField(ctx, "风量 - 的 action", cfg.bcFanDown)
     val fBcPower = carField(ctx, "开关空调的 action", cfg.bcPower)
+    val fBcCool = carField(ctx, "切换到制冷的 action", cfg.bcCool)
+    val fBcHeat = carField(ctx, "切换到制热的 action", cfg.bcHeat)
+    val fBcSeatHeat = carField(ctx, "座椅加热的 action", cfg.bcSeatHeat)
+    val fBcSeatVent = carField(ctx, "座椅通风的 action", cfg.bcSeatVent)
     val fBcExtras = carField(
         ctx, "广播 extras 模板", cfg.bcExtras, multiline = true,
         helper = "例如 temp:int=\${tempRaw} 或 level:int=\${level}"
     )
-    listOf(fBcTempUp, fBcTempDown, fBcFanUp, fBcFanDown, fBcPower, fBcExtras).forEach {
+    listOf(
+        fBcTempUp, fBcTempDown, fBcFanUp, fBcFanDown, fBcPower,
+        fBcCool, fBcHeat, fBcSeatHeat, fBcSeatVent, fBcExtras
+    ).forEach {
         box.addView(it.first)
     }
 
@@ -169,7 +233,20 @@ fun showHvacSettings(
         cfg.bcFanUp = fBcFanUp.second.text?.toString()?.trim().orEmpty()
         cfg.bcFanDown = fBcFanDown.second.text?.toString()?.trim().orEmpty()
         cfg.bcPower = fBcPower.second.text?.toString()?.trim().orEmpty()
+        cfg.bcCool = fBcCool.second.text?.toString()?.trim().orEmpty()
+        cfg.bcHeat = fBcHeat.second.text?.toString()?.trim().orEmpty()
+        cfg.bcSeatHeat = fBcSeatHeat.second.text?.toString()?.trim().orEmpty()
+        cfg.bcSeatVent = fBcSeatVent.second.text?.toString()?.trim().orEmpty()
         cfg.bcExtras = fBcExtras.second.text?.toString()?.trim().orEmpty()
+        fCoolVal.second.text?.toString()?.trim()?.toIntOrNull()?.let { cfg.acModeCoolValue = it }
+        fHeatVal.second.text?.toString()?.trim()?.toIntOrNull()?.let { cfg.acModeHeatValue = it }
+        cfg.acModeSetMethod = fAcModeSet.second.text?.toString()?.trim().orEmpty()
+        cfg.acModeGetMethod = fAcModeGet.second.text?.toString()?.trim().orEmpty()
+        fSeatMax.second.text?.toString()?.trim()?.toIntOrNull()?.let { cfg.seatMaxLevel = it.coerceIn(1, 5) }
+        fSeatDriver.second.text?.toString()?.trim()?.toIntOrNull()?.let { cfg.seatDriverValue = it }
+        fSeatPassenger.second.text?.toString()?.trim()?.toIntOrNull()?.let { cfg.seatPassengerValue = it }
+        cfg.seatHeatSetMethod = fSeatHeatMethod.second.text?.toString()?.trim().orEmpty()
+        cfg.seatVentSetMethod = fSeatVentMethod.second.text?.toString()?.trim().orEmpty()
         cfg.showToast = fToast.second.text?.toString()?.trim()?.toBooleanStrictOrNull() ?: true
         if (cfg.tempMin > cfg.tempMax) {
             val t = cfg.tempMin
