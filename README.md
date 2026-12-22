@@ -2,6 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/Android-8.0%2B-3DDC84)
+[![Android CI](https://github.com/Mccreetan/N3Deck/actions/workflows/android.yml/badge.svg)](https://github.com/Mccreetan/N3Deck/actions/workflows/android.yml)
 
 给 **妙联宝 N3（Mirabox Stream Dock N3）** 用的安卓端配套 App：用 OTG 线把 N3 插到安卓手机上，N3 的 **6 个带屏 LCD 键、3 个底部圆键、3 个旋钮（按下 + 旋转）** 全部可以自定义成控制手机的快捷操作。
 
@@ -289,7 +290,7 @@ N3Deck/
 │   ├── ui/KeyRenderer.kt         64×64 LCD 图标绘制
 │   └── ui/ControlTileView.kt     设备示意图图块
 ├── app/src/test/                 协议、配置单元测试 + Activity 启动冒烟测试
-├── ci/github-actions-android.yml  现成的 GitHub Actions 流程（跑测试 + 出 debug APK）
+├── .github/workflows/android.yml  GitHub Actions：跑测试 + 出 debug APK
 ├── LICENSE                       MIT
 └── README.md
 ```
@@ -333,13 +334,9 @@ keytool -genkeypair -keystore keystore/release.jks -alias n3deck \
         -keyalg RSA -keysize 2048 -validity 10000
 ```
 
-### 启用 GitHub Actions
+### 持续集成（GitHub Actions）
 
-`ci/github-actions-android.yml` 是现成的 CI 流程（JDK 17 + Android SDK，跑 19 项测试并上传 debug APK）。GitHub 要求推送 workflow 文件的令牌具备 `workflow` 权限，所以它没有直接放在 `.github/workflows/` 下，启用方式任选其一：
-
-1. 在仓库网页上新建文件 `.github/workflows/android.yml`，把 `ci/github-actions-android.yml` 的内容粘进去；
-2. 或者本地执行：`mkdir -p .github/workflows && git mv ci/github-actions-android.yml .github/workflows/android.yml && git commit -m "ci: enable GitHub Actions" && git push`
-3. 或者给一个有 `workflow` 权限的令牌，再让我推一次。
+`.github/workflows/android.yml`：每次 push / PR 到 `main` 都会在 ubuntu-latest 上装 JDK 17 + Android SDK，跑 `testDebugUnitTest`（34 项），再 `assembleDebug` 并上传 debug APK 作为 artifact。也可以在仓库 Actions 页面手动 `Run workflow`。本地想复现同样流程直接跑 `./gradlew testDebugUnitTest assembleDebug`。
 
 ### 构建验证记录
 
