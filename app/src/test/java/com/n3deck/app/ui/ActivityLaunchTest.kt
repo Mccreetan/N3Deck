@@ -47,6 +47,23 @@ class ActivityLaunchTest {
         controller.pause().stop().destroy()
     }
 
+    /** 横屏（layout-land）：同样应正常启动并构建出 12 个图块 */
+    @Test
+    @Config(qualifiers = "w1280dp-h720dp-land")
+    fun mainActivity_launches_in_landscape_without_crash() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        assertNotNull(activity)
+        ShadowLooper.idleMainLooper()
+        val grid = activity.findViewById<GridLayout>(com.n3deck.app.R.id.deckGrid)
+        assertNotNull(grid)
+        assertEquals(12, grid.childCount)
+        val perms = activity.findViewById<LinearLayout>(com.n3deck.app.R.id.permissionsContainer)
+        assertNotNull(perms)
+        assertTrue(perms.childCount > 0)
+        controller.pause().stop().destroy()
+    }
+
     @Test
     fun debugActivity_launches_without_crash() {
         val controller = Robolectric.buildActivity(DebugActivity::class.java).setup()

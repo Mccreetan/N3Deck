@@ -48,11 +48,11 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.N3Deck">
 
+        <!-- 不锁定方向：竖屏用 layout/，横屏用 layout-land/（v1.2.3 起） -->
         <activity
             android:name=".ui.MainActivity"
             android:exported="true"
-            android:launchMode="singleTask"
-            android:screenOrientation="portrait">
+            android:launchMode="singleTask">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

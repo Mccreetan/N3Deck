@@ -95,7 +95,19 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (!gridBuilt) buildDeckGrid()
+        if (!gridBuilt) {
+            if (deckGrid.width > 0) {
+                buildDeckGrid()
+            } else {
+                // 首次布局完成前 deckGrid 宽度为 0（横屏时网格宽度取决于右栏实际宽度），等一次布局再建
+                deckGrid.post {
+                    if (!gridBuilt) {
+                        buildDeckGrid()
+                        runCatching { renderDeck() }
+                    }
+                }
+            }
+        }
         val page = N3Service.page.value
         config = store.loadConfig().also { it.currentPage = page.coerceIn(0, it.pages.size - 1) }
         // 单块 UI 出错不应该让整个页面闪退
@@ -229,10 +241,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun buildDeckGrid() {
         deckGrid.removeAllViews()
-        val screenWidth = resources.displayMetrics.widthPixels
         val gap = dp(3)
-        // 外层 ScrollView 左右各 14dp + 卡片内边距左右各 14dp
-        val gridWidth = screenWidth - dp(14 * 4)
+        // 竖屏：网格占满整行（屏幕宽 − 外层 14dp×2 − 卡片内边距 14dp×2）；
+        // 横屏（layout-land）：网格在右栏卡片内，宽度取 deckGrid 实际测量值。
+        val gridWidth = if (deckGrid.width > 0) {
+            deckGrid.width
+        } else {
+            resources.displayMetrics.widthPixels - dp(14 * 4)
+        }
         val cell = gridWidth / 5
         val keySize = cell - gap * 2
 
