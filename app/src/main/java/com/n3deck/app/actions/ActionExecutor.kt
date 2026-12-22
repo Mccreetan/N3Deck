@@ -16,8 +16,11 @@ import android.provider.Settings
 import android.view.KeyEvent
 import android.widget.Toast
 import com.n3deck.app.N3Service
+import com.n3deck.app.byd.HvacController
+import com.n3deck.app.data.ConfigStore
 import com.n3deck.app.model.Action
 import com.n3deck.app.model.ActionType
+import com.n3deck.app.model.HvacConfig
 
 /**
  * 把按键 / 旋钮绑定的动作落到 Android 系统上。
@@ -35,8 +38,9 @@ object ActionExecutor {
     @Volatile
     private var torchOn = false
 
-    fun execute(ctx: Context, action: Action) {
+    fun execute(ctx: Context, action: Action, hvac: HvacConfig? = null) {
         val app = ctx.applicationContext
+        val acCfg = hvac ?: hvacConfig(app)
         try {
             when (action.type) {
                 ActionType.NONE, ActionType.PAGE_NEXT, ActionType.PAGE_PREV -> Unit
@@ -91,6 +95,18 @@ object ActionExecutor {
                 ActionType.OPEN_SOUND_SETTINGS -> startIntent(
                     app, Intent(Settings.ACTION_SOUND_SETTINGS), "声音设置"
                 )
+
+                ActionType.AC_POWER_TOGGLE -> HvacController.togglePower(app, acCfg)
+                ActionType.AC_TEMP_UP -> HvacController.nudgeTemp(app, acCfg, 1)
+                ActionType.AC_TEMP_DOWN -> HvacController.nudgeTemp(app, acCfg, -1)
+                ActionType.AC_FAN_UP -> HvacController.nudgeFan(app, acCfg, 1)
+                ActionType.AC_FAN_DOWN -> HvacController.nudgeFan(app, acCfg, -1)
+
+                ActionType.SEND_BROADCAST -> {
+                    if (!BroadcastSender.send(app, action)) {
+                        toast(app, "广播未发送：请检查 action 是否已填写")
+                    }
+                }
             }
         } catch (t: Throwable) {
             N3Service.log("ACTION", "执行 ${action.type} 失败：${t.message}")
@@ -275,6 +291,10 @@ object ActionExecutor {
             N3Service.log("ACTION", "打开${what}失败：${t.message}")
         }
     }
+
+    private fun hvacConfig(ctx: Context): HvacConfig = runCatching {
+        ConfigStore(ctx).loadConfig().hvac
+    }.getOrDefault(HvacConfig())
 
     private fun toast(ctx: Context, msg: String) {
         main.post {

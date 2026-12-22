@@ -10,6 +10,8 @@ enum class KnobMode(val label: String, val short: String, val hint: String) {
     SCROLL("上下滚动", "滚动", "顺时针向下滚 · 逆时针向上滚"),
     MEDIA_SWITCH("切歌", "切歌", "顺时针下一曲 · 逆时针上一曲"),
     PAGE_SWITCH("切换页面", "翻页", "顺时针下一页 · 逆时针上一页"),
+    AC_TEMP("空调温度", "温度", "顺时针升温 · 逆时针降温"),
+    AC_FAN("空调风量", "风量", "顺时针加大 · 逆时针减小"),
     CUSTOM("自定义动作", "自定义", "顺 / 逆时针分别执行任意动作")
 }
 
@@ -66,7 +68,9 @@ class DeckConfig(
     var currentPage: Int = 0,
     var brightness: Int = 70,
     /** LCD 图标发送前的顺时针旋转角度：0 / 90 / 180 / 270 */
-    var rotation: Int = 90
+    var rotation: Int = 90,
+    /** 车机空调（比亚迪 DiLink）与广播参数 */
+    var hvac: HvacConfig = HvacConfig()
 ) {
 
     fun toJson(): JSONObject {
@@ -88,6 +92,7 @@ class DeckConfig(
             .put("pages", pagesArr)
             .put("buttons", buttonsArr)
             .put("knobs", knobsArr)
+            .put("hvac", hvac.toJson())
     }
 
     companion object {
@@ -131,7 +136,8 @@ class DeckConfig(
                 knobs = knobs,
                 currentPage = o.optInt("currentPage", 0).coerceIn(0, PAGE_COUNT - 1),
                 brightness = o.optInt("brightness", 70).coerceIn(0, 100),
-                rotation = rot
+                rotation = rot,
+                hvac = HvacConfig.fromJson(o.optJSONObject("hvac"))
             )
         }
 
@@ -166,9 +172,12 @@ class DeckConfig(
                 Action(ActionType.VOLUME_UP, arg = "music", step = 1)
             )
             val knobs = mutableListOf(
-                KnobBinding(mode = KnobMode.BRIGHTNESS, step = 5),
+                KnobBinding(
+                    mode = KnobMode.AC_TEMP,
+                    press = Action(ActionType.AC_POWER_TOGGLE)
+                ),
                 KnobBinding(mode = KnobMode.VOLUME, arg = "music", press = Action(ActionType.MEDIA_PLAY_PAUSE)),
-                KnobBinding(mode = KnobMode.PAGE_SWITCH)
+                KnobBinding(mode = KnobMode.AC_FAN)
             )
             return DeckConfig(
                 pages = mutableListOf(page1, page2, page3),

@@ -8,6 +8,8 @@ enum class ActionCategory(val label: String) {
     NAV("系统导航"),
     MEDIA("媒体与音量"),
     DEVICE("设备控制"),
+    HVAC("车机空调"),
+    SIGNAL("广播信号"),
     APP("应用与设置"),
     DECK("控制台")
 }
@@ -54,22 +56,36 @@ enum class ActionType(
     OPEN_DISPLAY_SETTINGS("打开显示设置", "显示", "🖥", ActionCategory.APP),
     OPEN_SOUND_SETTINGS("打开声音设置", "声音", "🎚", ActionCategory.APP),
 
+    AC_POWER_TOGGLE("空调开 / 关", "空调", "❄", ActionCategory.HVAC),
+    AC_TEMP_UP("空调温度 +", "温度+", "🌡", ActionCategory.HVAC),
+    AC_TEMP_DOWN("空调温度 -", "温度-", "🌡", ActionCategory.HVAC),
+    AC_FAN_UP("空调风量 +", "风量+", "🌀", ActionCategory.HVAC),
+    AC_FAN_DOWN("空调风量 -", "风量-", "🌀", ActionCategory.HVAC),
+
+    SEND_BROADCAST("发送广播（自定义 Intent）", "广播", "📡", ActionCategory.SIGNAL),
+
     PAGE_NEXT("切换到下一页", "下页", "▶", ActionCategory.DECK),
     PAGE_PREV("切换到上一页", "上页", "◀", ActionCategory.DECK)
 }
 
 data class Action(
     val type: ActionType = ActionType.NONE,
-    /** OPEN_APP：包名；音量动作：音频流（music/ring/notification/alarm/call） */
+    /** OPEN_APP：包名；音量动作：音频流（music/ring/notification/alarm/call）；SEND_BROADCAST：广播 action */
     val arg: String = "",
     /** 音量动作：每次增减的档数（默认 1）；亮度动作：百分比步长（默认 5） */
-    val step: Int = 0
+    val step: Int = 0,
+    /** SEND_BROADCAST：extras 描述，每行一个 key:类型=值 */
+    val extras: String = "",
+    /** SEND_BROADCAST：可选目标，pkg 或 pkg/.Cls，留空表示普通广播 */
+    val target: String = ""
 ) {
 
     fun toJson(): JSONObject = JSONObject()
         .put("type", type.name)
         .put("arg", arg)
         .put("step", step)
+        .put("extras", extras)
+        .put("target", target)
 
     /** LCD 键上显示的短标签 */
     fun tileLabel(ctx: Context): String {
@@ -91,6 +107,14 @@ data class Action(
             "${type.label} · 每次 ${step.takeIf { it > 0 } ?: 5}%"
         ActionType.SWIPE_UP, ActionType.SWIPE_DOWN, ActionType.SWIPE_LEFT, ActionType.SWIPE_RIGHT ->
             type.label.substringBefore("（")
+        ActionType.SEND_BROADCAST -> when {
+            arg.isEmpty() -> "发送广播（未填写 action）"
+            extras.isNotBlank() -> "广播 $arg（${extras.lines().count { it.isNotBlank() }} 个参数）"
+            else -> "广播 $arg"
+        }
+        ActionType.AC_TEMP_UP, ActionType.AC_TEMP_DOWN,
+        ActionType.AC_FAN_UP, ActionType.AC_FAN_DOWN, ActionType.AC_POWER_TOGGLE ->
+            "${type.label}（参数在「车机空调与广播」中设置）"
         else -> type.label
     }
 
@@ -104,7 +128,9 @@ data class Action(
             return Action(
                 type = type,
                 arg = o.optString("arg", ""),
-                step = o.optInt("step", 0)
+                step = o.optInt("step", 0),
+                extras = o.optString("extras", ""),
+                target = o.optString("target", "")
             )
         }
     }

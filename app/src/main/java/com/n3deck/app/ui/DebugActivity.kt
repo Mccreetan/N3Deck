@@ -19,6 +19,8 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.checkbox.MaterialCheckBox
 import com.n3deck.app.N3Service
 import com.n3deck.app.R
+import com.n3deck.app.byd.BydAcBridge
+import com.n3deck.app.byd.HvacController
 import com.n3deck.app.data.ConfigStore
 import com.n3deck.app.usb.UsbDeviceCatalog
 import kotlinx.coroutines.launch
@@ -60,6 +62,8 @@ class DebugActivity : AppCompatActivity() {
         }
         findViewById<MaterialButton>(R.id.btnClearLog).setOnClickListener { N3Service.clearLogs() }
 
+        setupAcPanel()
+
         findViewById<MaterialCheckBox>(R.id.cbAllowUnknown).apply {
             isChecked = store.allowUnknownHid()
             setOnCheckedChangeListener { _, checked ->
@@ -84,6 +88,53 @@ class DebugActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         renderDevices()
+    }
+
+    /** 车机空调测试面板：用来确认车机到底认哪套接口、参数怎么填 */
+    private fun setupAcPanel() {
+        val tvAc = findViewById<TextView>(R.id.tvAcState)
+
+        fun cfg() = runCatching { store.loadConfig().hvac }
+            .getOrDefault(com.n3deck.app.model.HvacConfig())
+
+        fun refreshState() {
+            runCatching {
+                val st = HvacController.readState(this, cfg())
+                tvAc.text = buildString {
+                    append(st.detail)
+                    append("\n温度=")
+                    append(st.temp?.let { "$it℃" } ?: "读取失败")
+                    append("　风量=").append(st.fan?.toString() ?: "读取失败")
+                    append("　开关=").append(
+                        when (st.powerOn) {
+                            true -> "开"; false -> "关"; null -> "未知"
+                        }
+                    )
+                    val err = BydAcBridge.lastError()
+                    if (err != null) append("\n最近错误：").append(err)
+                }
+            }.onFailure { tvAc.text = "读取异常：${it.message}" }
+        }
+
+        findViewById<MaterialButton>(R.id.btnAcRead).setOnClickListener {
+            HvacController.resetCache()
+            refreshState()
+        }
+        findViewById<MaterialButton>(R.id.btnAcTempUp).setOnClickListener {
+            HvacController.nudgeTemp(this, cfg(), 1); refreshState()
+        }
+        findViewById<MaterialButton>(R.id.btnAcTempDown).setOnClickListener {
+            HvacController.nudgeTemp(this, cfg(), -1); refreshState()
+        }
+        findViewById<MaterialButton>(R.id.btnAcFanUp).setOnClickListener {
+            HvacController.nudgeFan(this, cfg(), 1); refreshState()
+        }
+        findViewById<MaterialButton>(R.id.btnAcFanDown).setOnClickListener {
+            HvacController.nudgeFan(this, cfg(), -1); refreshState()
+        }
+        findViewById<MaterialButton>(R.id.btnAcPower).setOnClickListener {
+            HvacController.togglePower(this, cfg()); refreshState()
+        }
     }
 
     private fun renderDevices() {

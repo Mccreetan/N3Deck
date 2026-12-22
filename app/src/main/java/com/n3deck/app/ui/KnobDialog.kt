@@ -116,6 +116,16 @@ fun showKnobDialog(
     }
     box.addView(tip)
 
+    val acTip = TextView(ctx).apply {
+        text = "空调旋钮的温度步长、上下限、温度倍率、以及车机 SDK / 广播下发方式，" +
+            "都在主界面的「车机空调与广播」里设置。"
+        textSize = 12f
+        setTextColor(0xFFFFC857.toInt())
+        setPadding(0, dpv(ctx, 4), 0, dpv(ctx, 4))
+        visibility = View.GONE
+    }
+    box.addView(acTip)
+
     fun selectedMode(): KnobMode =
         buttons.entries.firstOrNull { it.value.isChecked }?.key ?: KnobMode.NONE
 
@@ -148,6 +158,8 @@ fun showKnobDialog(
                 paramSpinner.visibility = View.GONE
             }
         }
+        acTip.visibility =
+            if (mode == KnobMode.AC_TEMP || mode == KnobMode.AC_FAN) View.VISIBLE else View.GONE
         btnCw.visibility = if (mode == KnobMode.CUSTOM) View.VISIBLE else View.GONE
         btnCcw.visibility = if (mode == KnobMode.CUSTOM) View.VISIBLE else View.GONE
         if (mode == KnobMode.CUSTOM) {

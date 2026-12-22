@@ -29,6 +29,8 @@ object KeyRenderer {
         ActionCategory.NAV -> 0xFF2F54EB.toInt() to 0xFF5C7CFA.toInt()
         ActionCategory.MEDIA -> 0xFF6741D9.toInt() to 0xFF9775FA.toInt()
         ActionCategory.DEVICE -> 0xFF0B7285.toInt() to 0xFF15AABF.toInt()
+        ActionCategory.HVAC -> 0xFF0C8599.toInt() to 0xFF22B8CF.toInt()
+        ActionCategory.SIGNAL -> 0xFF862E9C.toInt() to 0xFFBE4BDB.toInt()
         ActionCategory.APP -> 0xFF2B8A3E.toInt() to 0xFF40C057.toInt()
         ActionCategory.DECK -> 0xFFD9480F.toInt() to 0xFFFD7E14.toInt()
         ActionCategory.BASIC -> 0xFF343A40.toInt() to 0xFF495057.toInt()
@@ -40,6 +42,8 @@ object KeyRenderer {
         KnobMode.SCROLL -> 0xFF1864AB.toInt() to 0xFF339AF0.toInt()
         KnobMode.MEDIA_SWITCH -> 0xFFD9480F.toInt() to 0xFFFD7E14.toInt()
         KnobMode.PAGE_SWITCH -> 0xFFC2255C.toInt() to 0xFFF06595.toInt()
+        KnobMode.AC_TEMP -> 0xFF0C8599.toInt() to 0xFF22B8CF.toInt()
+        KnobMode.AC_FAN -> 0xFF3B5BDB.toInt() to 0xFF4DABF7.toInt()
         KnobMode.CUSTOM -> 0xFF2B8A3E.toInt() to 0xFF51CF66.toInt()
         KnobMode.NONE -> 0xFF343A40.toInt() to 0xFF495057.toInt()
     }

@@ -21,6 +21,16 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FLASHLIGHT" />
 
+    <!--
+      比亚迪车机空调开放接口（DiLink 上的 android.hardware.bydauto.ac）。
+      这三个是 BYD 自定义的签名/特权权限：在没有该 SDK 的手机上会被系统忽略；
+      在车机上即使声明了也未必授予，应用侧通过 BydPermissionContext 在客户端绕过检查，
+      真正的效果取决于 ROM 是否在服务端再校验 uid。
+    -->
+    <uses-permission android:name="android.permission.BYDAUTO_AC_COMMON" />
+    <uses-permission android:name="android.permission.BYDAUTO_AC_GET" />
+    <uses-permission android:name="android.permission.BYDAUTO_AC_SET" />
+
     <!-- Android 11+ 需要声明查询范围，才能列出可启动的应用 -->
     <queries>
         <intent>

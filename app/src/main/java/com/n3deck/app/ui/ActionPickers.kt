@@ -55,6 +55,7 @@ class ActionPickerSheet(
 
         val categories = listOf(
             ActionCategory.NAV, ActionCategory.MEDIA, ActionCategory.DEVICE,
+            ActionCategory.HVAC, ActionCategory.SIGNAL,
             ActionCategory.APP, ActionCategory.DECK
         )
         for (cat in categories) {
@@ -96,6 +97,12 @@ class ActionPickerSheet(
                 val steps = intArrayOf(5, 10, 20)
                 showChoice(ctx, "选择每次调节的亮度步长", steps.map { "$it%" }.toTypedArray()) { idx ->
                     onPick(Action(type, "", steps[idx]))
+                }
+            }
+            ActionType.SEND_BROADCAST -> {
+                dismiss()
+                showBroadcastEditor(ctx, if (current.type == type) current else Action(type), "发送广播") { picked ->
+                    onPick(picked)
                 }
             }
             else -> {

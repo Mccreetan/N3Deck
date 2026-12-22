@@ -189,6 +189,15 @@ class MainActivity : AppCompatActivity() {
             N3Service.refresh(this)
             toast("已请求 N3 刷新按键图标")
         }
+
+        findViewById<MaterialButton>(R.id.btnHvac).setOnClickListener {
+            showHvacSettings(this, config.hvac) { hvac ->
+                config.hvac = hvac
+                store.saveConfig(config)
+                renderSettings()
+                toast("车机空调设置已保存")
+            }
+        }
     }
 
     private fun collectState() {
@@ -473,6 +482,26 @@ class MainActivity : AppCompatActivity() {
             else -> R.id.rot270
         }
         if (rotationGroup.checkedRadioButtonId != id) rotationGroup.check(id)
+
+        val ac = config.hvac
+        val acKnobs = config.knobs.mapIndexedNotNull { i, k ->
+            when (k.mode) {
+                com.n3deck.app.model.KnobMode.AC_TEMP -> "${N3Service.knobName(i)}=温度"
+                com.n3deck.app.model.KnobMode.AC_FAN -> "${N3Service.knobName(i)}=风量"
+                else -> null
+            }
+        }
+        val bcCount = (config.pages.flatten() + config.buttons).count {
+            it.type == com.n3deck.app.model.ActionType.SEND_BROADCAST
+        }
+        findViewById<android.widget.TextView>(R.id.tvHvacSummary).text = buildString {
+            append("下发方式：").append(ac.backend.label)
+            append("　温度 ").append(ac.tempMin).append("–").append(ac.tempMax).append("℃")
+            append("，每格 ").append(ac.tempStep).append("℃")
+            append("　风量 ").append(ac.fanMin).append("–").append(ac.fanMax).append(" 档")
+            append("\n旋钮：").append(if (acKnobs.isEmpty()) "未分配" else acKnobs.joinToString("、"))
+            append("　广播按键：").append(bcCount).append(" 个")
+        }
     }
 
     private data class PermRow(

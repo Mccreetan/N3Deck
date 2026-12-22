@@ -22,6 +22,7 @@ import android.view.KeyEvent
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.n3deck.app.actions.ActionExecutor
+import com.n3deck.app.byd.HvacController
 import com.n3deck.app.data.ConfigStore
 import com.n3deck.app.model.Action
 import com.n3deck.app.model.ActionType
@@ -72,6 +73,8 @@ class N3Service : Service() {
 
         private const val HEARTBEAT_INTERVAL_MS = 10_000L
         private const val SCROLL_THROTTLE_MS = 260L
+        /** 空调旋钮的节流：旋钮一格一个事件，太密会把车机空调接口打爆 */
+        private const val HVAC_THROTTLE_MS = 120L
         private const val MAX_LOGS = 200
 
         private val _state = MutableStateFlow<ConnState>(ConnState.Idle())
@@ -163,6 +166,7 @@ class N3Service : Service() {
     private var readThread: Thread? = null
     private var lastHeartbeatAt = 0L
     private var lastScrollAt = 0L
+    private var lastHvacAt = 0L
 
     private val usbReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -415,7 +419,7 @@ class N3Service : Service() {
             ActionType.PAGE_PREV -> switchPage(cfg, -1)
             else -> {
                 log("ACTION", action.describe(this))
-                ActionExecutor.execute(this, action)
+                ActionExecutor.execute(this, action, cfg.hvac)
             }
         }
     }
@@ -447,6 +451,20 @@ class N3Service : Service() {
                 this, if (delta > 0) KeyEvent.KEYCODE_MEDIA_NEXT else KeyEvent.KEYCODE_MEDIA_PREVIOUS
             )
             KnobMode.PAGE_SWITCH -> switchPage(cfg, delta)
+            KnobMode.AC_TEMP -> {
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastHvacAt >= HVAC_THROTTLE_MS) {
+                    lastHvacAt = now
+                    HvacController.nudgeTemp(this, cfg.hvac, delta)
+                }
+            }
+            KnobMode.AC_FAN -> {
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastHvacAt >= HVAC_THROTTLE_MS) {
+                    lastHvacAt = now
+                    HvacController.nudgeFan(this, cfg.hvac, delta)
+                }
+            }
             KnobMode.CUSTOM -> dispatchAction(cfg, if (delta > 0) kb.cw else kb.ccw)
         }
     }
