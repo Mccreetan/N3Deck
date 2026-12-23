@@ -168,6 +168,7 @@ class N3Service : Service() {
     private var lastHeartbeatAt = 0L
     private var lastScrollAt = 0L
     private var lastHvacAt = 0L
+    private var lastWakeAt = 0L
 
     private val usbReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -440,19 +441,47 @@ class N3Service : Service() {
         when (event) {
             is N3Event.Key -> {
                 if (event.pressed) {
-                    log("KEY", "${controlName(event.index)} 按下")
-                    handlePress(event.index)
+                    val name = controlName(event.index)
+                    log("KEY", "$name 按下")
+                    runCatching {
+                        updateNotification("已连接 · $name 按下")
+                    }
+                    // 动作与亮屏都放到控制线程，避免阻塞读线程（心跳/收包）
+                    control.execute {
+                        wakeScreenOnInput(name)
+                        handlePress(event.index)
+                    }
                 }
             }
             is N3Event.KnobRotate -> {
-                log("KNOB", "${knobName(event.knob)} ${if (event.delta > 0) "顺时针" else "逆时针"}")
-                handleKnobRotate(event.knob, event.delta)
+                val name = knobName(event.knob)
+                log("KNOB", "$name ${if (event.delta > 0) "顺时针" else "逆时针"}")
+                control.execute {
+                    wakeScreenOnInput(name)
+                    handleKnobRotate(event.knob, event.delta)
+                }
             }
             is N3Event.Raw -> log("EVT", "未知事件码 0x%02X state=%d".format(event.code, event.state))
         }
     }
 
     // ── 动作分发 ─────────────────────────────────────────────────────────────
+
+    /**
+     * N3 V3 息屏/待机后固件不再点亮 LCD，需要主机重发「DIS（唤醒屏幕）+ LIG（亮度）+ STP」才会恢复显示。
+     * 收到按键/旋钮输入时顺带做一次唤醒（同一时刻的连续输入只唤醒一次）。
+     */
+    private fun wakeScreenOnInput(reason: String) {
+        val t = transport ?: return
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastWakeAt < 700L) return
+        lastWakeAt = now
+        val cfg = currentConfig ?: store.loadConfig().also { currentConfig = it }
+        val ok = t.write(N3Protocol.cmdDisconnect()) &&
+            t.write(N3Protocol.cmdBrightness(cfg.brightness)) &&
+            t.write(N3Protocol.cmdStop())
+        log("N3", "输入触发亮屏（$reason）：${if (ok) "已发送" else "发送失败"}")
+    }
 
     private fun handlePress(index: Int) {
         val cfg = currentConfig ?: store.loadConfig().also { currentConfig = it }

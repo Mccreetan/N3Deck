@@ -36,8 +36,8 @@ android {
         applicationId = "com.n3deck.app"
         minSdk = 26
         targetSdk = 33
-        versionCode = 13
-        versionName = "1.2.8"
+        versionCode = 14
+        versionName = "1.2.9"
     }
 
     signingConfigs {
