@@ -14,12 +14,13 @@ data class KnownDevice(
 object UsbDeviceCatalog {
 
     val KNOWN: List<KnownDevice> = listOf(
-        KnownDevice(0x6603, 0x1002, "妙联宝 N3", 2),
-        KnownDevice(0x6603, 0x1003, "妙联宝 N3（国际版）", 3),
+        // 6603:1002 / 6603:1003 为 V3 硬件（ArtInChip D13x），固件走协议 v3（按键有按下/松开双状态）
+        KnownDevice(0x6603, 0x1002, "妙联宝 N3 V3", 3),
+        KnownDevice(0x6603, 0x1003, "妙联宝 N3 V3（国际版）", 3),
         KnownDevice(0xEEEF, 0x2929, "妙联宝 N3 V2", 2),
         KnownDevice(0x1500, 0x3001, "妙联宝 N3 V2.5", 3),
-        KnownDevice(0x6602, 0x1000, "妙联宝 N3 V3.0（候选）", 3),
-        KnownDevice(0x6602, 0x1002, "妙联宝 N3E", 2),
+        KnownDevice(0x6602, 0x1000, "妙联宝 N3 V2（6602:1000）", 2),
+        KnownDevice(0x6602, 0x1002, "妙联宝 N3 V2", 2),
         KnownDevice(0x6602, 0x1003, "妙联宝 N3E（国际版）", 3),
         KnownDevice(0x6602, 0x2929, "妙联宝 N3 V2（E）", 2),
         KnownDevice(0x0300, 0x1001, "Ajazz AKP03（兼容）", 2),

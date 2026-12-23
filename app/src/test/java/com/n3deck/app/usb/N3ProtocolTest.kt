@@ -83,20 +83,20 @@ class N3ProtocolTest {
     @Test
     fun parse_lcd_keys() {
         assertEquals(N3Event.Key(0, true), N3Protocol.parseEvent(ack(0x01, 0x01)))
-        assertEquals(N3Event.Key(5, false), N3Protocol.parseEvent(ack(0x06, 0x02)))
+        assertEquals(N3Event.Key(5, false), N3Protocol.parseEvent(ack(0x06, 0x00)))
     }
 
     @Test
     fun parse_bottom_buttons() {
         assertEquals(N3Event.Key(6, true), N3Protocol.parseEvent(ack(0x25, 0x01)))
-        assertEquals(N3Event.Key(7, false), N3Protocol.parseEvent(ack(0x30, 0x02)))
+        assertEquals(N3Event.Key(7, false), N3Protocol.parseEvent(ack(0x30, 0x00)))
         assertEquals(N3Event.Key(8, true), N3Protocol.parseEvent(ack(0x31, 0x01)))
     }
 
     @Test
     fun parse_knob_press() {
         assertEquals(N3Event.Key(9, true), N3Protocol.parseEvent(ack(0x33, 0x01)))
-        assertEquals(N3Event.Key(10, false), N3Protocol.parseEvent(ack(0x34, 0x02)))
+        assertEquals(N3Event.Key(10, false), N3Protocol.parseEvent(ack(0x34, 0x00)))
         assertEquals(N3Event.Key(11, true), N3Protocol.parseEvent(ack(0x35, 0x01)))
     }
 
@@ -176,8 +176,11 @@ class N3ProtocolTest {
         val buf = ByteArray(N3Protocol.IN_REPORT_SIZE).also {
             it[0] = 0x41; it[1] = 0x43; it[2] = 0x4B
             it[9] = 0x02
-            it[10] = 0x02 // 松开
+            it[10] = 0x00 // 松开
         }
         assertEquals(N3Event.Key(1, false), N3Protocol.parseEvent(buf, buf.size, singleState = false))
+        // 状态字节非 0 均视为按下（1 或 2 都算按下）
+        buf[10] = 0x02
+        assertEquals(N3Event.Key(1, true), N3Protocol.parseEvent(buf, buf.size, singleState = false))
     }
 }

@@ -101,7 +101,7 @@ object N3Protocol {
     /**
      * @param singleState 协议 v2 及更早的设备没有"按下/松开"两种状态（固件每次按键只发一个包，
      *   状态字节不可靠），为 true 时把所有按键/旋钮按压包都当作"按下"；
-     *   v3 设备为 false，只有 state==0x01 才视为按下。
+     *   v3 设备为 false，state 非 0 视为按下、0 视为松开。
      */
     fun parseEvent(buf: ByteArray, len: Int = buf.size, singleState: Boolean = false): N3Event? {
         if (len < 11) return null
@@ -125,10 +125,10 @@ object N3Protocol {
         val code = buf[ack + 9].toInt() and 0xFF
         val state = buf[ack + 10].toInt() and 0xFF
         if (code == 0 || code == 0xFF) return null
-        // v3：0x01 = 按下，0x02 = 松开。
+        // v3：状态字节非 0 即按下，0 为松开（mirajazz / n3-rs 均按 state != 0 判断）。
         // v2：固件不支持双状态（只发一个按键包，状态字节恒按"按下"处理，参考 mirajazz 的
         //     supports_both_keypress_states=false 行为，忽略状态字节）。
-        val pressed = if (singleState) true else state == 0x01
+        val pressed = if (singleState) true else state != 0
 
         keyCodes[code]?.let { return N3Event.Key(it, pressed) }
         knobPressCodes[code]?.let { return N3Event.Key(KNOB_PRESS_BASE + it, pressed) }
