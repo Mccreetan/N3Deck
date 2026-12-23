@@ -213,7 +213,10 @@ class N3Service : Service() {
             addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
         }
         ContextCompat.registerReceiver(this, usbReceiver, filter, ContextCompat.RECEIVER_EXPORTED)
-        log("SERVICE", "服务已启动")
+        val ver = runCatching {
+            packageManager.getPackageInfo(packageName, 0).versionName
+        }.getOrNull() ?: "?"
+        log("SERVICE", "服务已启动 · v$ver")
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -298,7 +301,7 @@ class N3Service : Service() {
         val existing = transport
         if (existing != null) {
             if (existing.device.deviceName == device.deviceName) {
-                applyConfigAndRender()
+                // 系统可能连续多次回调权限结果；已连接同一设备时不重复渲染
                 return
             }
             disconnectInternal(null)
@@ -309,6 +312,7 @@ class N3Service : Service() {
         try {
             val info = t.open()
             log("USB", "已打开 ${deviceLabel(device)}：$info")
+            log("USB", "设备接口全览：${UsbDeviceCatalog.interfaceSummary(device)}")
 
             val cfg = store.loadConfig()
             // 初始化序列：DIS → 亮度 0 → 目标亮度 → 清屏 → STP
@@ -324,7 +328,6 @@ class N3Service : Service() {
             currentConfig = cfg
             _page.value = cfg.currentPage
             lastHeartbeatAt = SystemClock.elapsedRealtime()
-            startReadLoop(t)
 
             val known = UsbDeviceCatalog.match(device)
             setState(ConnState.Connected(deviceLabel(device), device.vendorId, device.productId))
@@ -332,6 +335,7 @@ class N3Service : Service() {
             log("N3", "初始化完成（${known?.name ?: "N3 兼容设备"}，协议 v${known?.protocol ?: 3}）")
 
             renderLcdKeys(t, cfg)
+            startReadLoop(t)
         } catch (t2: Throwable) {
             log("N3", "连接失败：${t2.message}")
             runCatching { t.close() }
@@ -361,12 +365,22 @@ class N3Service : Service() {
         running = true
         // 协议 v2（含妙联宝 N3 6603:1002）固件按键只有单一状态，状态字节不可靠
         val singleState = (UsbDeviceCatalog.match(t.device)?.protocol ?: 3) <= 2
-        log("N3", "输入事件协议：${if (singleState) "v2（单状态按键）" else "v3（按下/松开双状态）"}")
+        log("N3", "读线程启动 · 输入协议 ${if (singleState) "v2（单状态按键）" else "v3（按下/松开双状态）"} · 等待按键数据…")
         readThread = Thread({
             val buf = ByteArray(N3Protocol.IN_REPORT_SIZE)
+            var loops = 0
+            var packets = 0
+            var lastStatAt = SystemClock.elapsedRealtime()
+            try {
             while (running && transport === t) {
                 val n = t.read(buf, 200)
+                loops++
                 val now = SystemClock.elapsedRealtime()
+                if (now - lastStatAt >= 30_000L) {
+                    lastStatAt = now
+                    log("N3", "读线程运行中：已循环 $loops 次，收到数据包 $packets 个")
+                }
+                if (n > 0) packets++
                 if (now - lastHeartbeatAt >= HEARTBEAT_INTERVAL_MS) {
                     lastHeartbeatAt = now
                     if (!t.write(N3Protocol.cmdHeartbeat())) {
@@ -398,6 +412,9 @@ class N3Service : Service() {
                     control.execute { if (transport === t) disconnectInternal("设备已拔出") }
                     break
                 }
+            }
+            } catch (e: Throwable) {
+                log("N3", "读线程异常退出：${e.javaClass.simpleName}: ${e.message}")
             }
         }, "n3-read").apply {
             isDaemon = true
