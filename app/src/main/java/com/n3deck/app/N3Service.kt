@@ -74,6 +74,8 @@ class N3Service : Service() {
 
         private const val HEARTBEAT_INTERVAL_MS = 10_000L
         private const val SCROLL_THROTTLE_MS = 260L
+        /** 音量旋钮节流：固件一格可能连发多个旋转事件，过快会一次跳好几档 */
+        private const val VOLUME_THROTTLE_MS = 70L
         /** 空调旋钮的节流：旋钮一格一个事件，太密会把车机空调接口打爆 */
         private const val HVAC_THROTTLE_MS = 120L
         private const val MAX_LOGS = 200
@@ -167,6 +169,7 @@ class N3Service : Service() {
     private var readThread: Thread? = null
     private var lastHeartbeatAt = 0L
     private var lastScrollAt = 0L
+    private var lastVolumeAt = 0L
     private var lastHvacAt = 0L
     private var lastWakeAt = 0L
 
@@ -512,8 +515,12 @@ class N3Service : Service() {
         when (kb.mode) {
             KnobMode.NONE -> Unit
             KnobMode.VOLUME -> {
-                val step = kb.step.coerceAtLeast(1)
-                ActionExecutor.adjustVolume(this, kb.arg, if (delta > 0) step else -step)
+                // 音量每格固定 1 档（kb.step 是亮度步长，不能拿来跳音量），并做 70ms 节流
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastVolumeAt >= VOLUME_THROTTLE_MS) {
+                    lastVolumeAt = now
+                    ActionExecutor.adjustVolume(this, kb.arg, if (delta > 0) 1 else -1)
+                }
             }
             KnobMode.BRIGHTNESS -> {
                 val step = kb.step.coerceAtLeast(1)
