@@ -98,7 +98,12 @@ object N3Protocol {
      * 解析一条 512 字节输入报告。
      * @return 解析出的事件；非 ACK 包、写入确认（0xFF）、空事件返回 null；未知事件码返回 [N3Event.Raw]。
      */
-    fun parseEvent(buf: ByteArray, len: Int = buf.size): N3Event? {
+    /**
+     * @param singleState 协议 v2 及更早的设备没有"按下/松开"两种状态（固件每次按键只发一个包，
+     *   状态字节不可靠），为 true 时把所有按键/旋钮按压包都当作"按下"；
+     *   v3 设备为 false，只有 state==0x01 才视为按下。
+     */
+    fun parseEvent(buf: ByteArray, len: Int = buf.size, singleState: Boolean = false): N3Event? {
         if (len < 11) return null
         // 原始 USB（未经过 hidapi）读到的输入报告可能带 1 字节 Report ID（0x00）前缀：
         //   [0x00]["ACK"][...][code@10][state@11]
@@ -120,8 +125,10 @@ object N3Protocol {
         val code = buf[ack + 9].toInt() and 0xFF
         val state = buf[ack + 10].toInt() and 0xFF
         if (code == 0 || code == 0xFF) return null
-        // 0x01 = 按下，0x02 = 松开；个别固件松开为 0x00，统一按非 0x01 视为松开。
-        val pressed = state == 0x01
+        // v3：0x01 = 按下，0x02 = 松开。
+        // v2：固件不支持双状态（只发一个按键包，状态字节恒按"按下"处理，参考 mirajazz 的
+        //     supports_both_keypress_states=false 行为，忽略状态字节）。
+        val pressed = if (singleState) true else state == 0x01
 
         keyCodes[code]?.let { return N3Event.Key(it, pressed) }
         knobPressCodes[code]?.let { return N3Event.Key(KNOB_PRESS_BASE + it, pressed) }

@@ -166,6 +166,7 @@ class N3Service : Service() {
 
     private var readThread: Thread? = null
     private var rawPacketCount = 0
+    private var parsedPacketCount = 0
     private var lastHeartbeatAt = 0L
     private var lastScrollAt = 0L
     private var lastHvacAt = 0L
@@ -358,6 +359,9 @@ class N3Service : Service() {
 
     private fun startReadLoop(t: N3Transport) {
         running = true
+        // 协议 v2（含妙联宝 N3 6603:1002）固件按键只有单一状态，状态字节不可靠
+        val singleState = (UsbDeviceCatalog.match(t.device)?.protocol ?: 3) <= 2
+        log("N3", "输入事件协议：${if (singleState) "v2（单状态按键）" else "v3（按下/松开双状态）"}")
         readThread = Thread({
             val buf = ByteArray(N3Protocol.IN_REPORT_SIZE)
             while (running && transport === t) {
@@ -372,8 +376,12 @@ class N3Service : Service() {
                     }
                 }
                 if (n > 0) {
-                    val event = N3Protocol.parseEvent(buf, n)
+                    val event = N3Protocol.parseEvent(buf, n, singleState)
                     if (event != null) {
+                        if (parsedPacketCount < 8) {
+                            parsedPacketCount++
+                            log("EVT", "输入包 #$parsedPacketCount len=$n hex=${N3Protocol.hex(buf, n, 16)}")
+                        }
                         onEvent(event)
                     } else {
                         // 诊断：收到无法解析的输入包时把前 24 字节写进日志（前 8 个包 + 之后每 50 个包记一次），

@@ -159,4 +159,25 @@ class N3ProtocolTest {
         buf[0] = 0x00; buf[1] = 0x41; buf[2] = 0x43; buf[3] = 0x4B
         assertTrue(N3Protocol.hasAckPrefix(buf, buf.size))
     }
+
+    @Test
+    fun protocol_v2_single_state_treats_any_state_as_press() {
+        // 协议 v2（N3 6603:1002）：状态字节不可靠（这里用 0x00 验证），单状态模式下仍应识别为按下
+        val buf = ByteArray(N3Protocol.IN_REPORT_SIZE).also {
+            it[0] = 0x41; it[1] = 0x43; it[2] = 0x4B
+            it[9] = 0x02 // LCD 键 1
+            it[10] = 0x00
+        }
+        assertEquals(N3Event.Key(1, true), N3Protocol.parseEvent(buf, buf.size, singleState = true))
+    }
+
+    @Test
+    fun protocol_v3_release_state_is_not_press() {
+        val buf = ByteArray(N3Protocol.IN_REPORT_SIZE).also {
+            it[0] = 0x41; it[1] = 0x43; it[2] = 0x4B
+            it[9] = 0x02
+            it[10] = 0x02 // 松开
+        }
+        assertEquals(N3Event.Key(1, false), N3Protocol.parseEvent(buf, buf.size, singleState = false))
+    }
 }
