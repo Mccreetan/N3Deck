@@ -8,7 +8,7 @@
 
 N3 在手机眼里是一个**厂商自定义 HID 设备**（不是标准键盘），按键也不会产生普通按键码，所以手机原生完全没法用。本项目自己实现了 N3 的 USB HID 协议（初始化、亮度、LCD 图标分包下发、心跳、按键/旋钮事件解析），再由 App 把事件映射成安卓系统动作。
 
-- 包名：`com.n3deck.app`　应用名：`N3 控制台`　版本：`1.2.3`
+- 包名：`com.n3deck.app`　应用名：`N3 控制台`　版本：`1.2.4`
 - 最低系统：Android 8.0（API 26），目标 Android 13（API 33，便于车机侧载）
 - 纯本地运行：不联网、不需要电脑、不需要 Root、不需要装驱动
 - 技术栈：Kotlin + AGP 8.5.2 + Gradle 8.7，无第三方 SDK
@@ -153,7 +153,7 @@ N3 上的 **12 个可交互控件**全部可自定义：
 
 ### 5.1 装到车机上
 
-1. 把 `N3Deck-v1.2.3-release.apk` 拷到 U 盘 → 插车机 USB → 用文件管理器点击安装；或用车机自带浏览器下载后安装。
+1. 把 `N3Deck-v1.2.4-release.apk` 拷到 U 盘 → 插车机 USB → 用文件管理器点击安装；或用车机自带浏览器下载后安装。
 2. 允许「安装未知来源应用」。部分 DiLink 版本对侧载有 `targetSdk ≤ 33` 的限制，所以 v1.1.0 起 targetSdk 已从 34 降到 **33**（compileSdk 仍是 34）；若提示解析包错误，先确认用的是 v1.1.0 的包。
 3. 装好后按「二、安装与上手」把 OTG、通知、无障碍等权限给上（车机上插 N3 时通常不需要 OTG 转接，直接用车机 USB 口）。
 
@@ -351,7 +351,7 @@ keytool -genkeypair -keystore keystore/release.jks -alias n3deck \
 
 ### 持续集成（GitHub Actions）
 
-`.github/workflows/android.yml`：每次 push / PR 到 `main` 都会在 ubuntu-latest 上装 JDK 17 + Android SDK，跑 `testDebugUnitTest`（43 项），再 `assembleDebug` 并上传 debug APK 作为 artifact。也可以在仓库 Actions 页面手动 `Run workflow`。本地想复现同样流程直接跑 `./gradlew testDebugUnitTest assembleDebug`。
+`.github/workflows/android.yml`：每次 push / PR 到 `main` 都会在 ubuntu-latest 上装 JDK 17 + Android SDK，跑 `testDebugUnitTest`（46 项），再 `assembleDebug` 并上传 debug APK 作为 artifact。也可以在仓库 Actions 页面手动 `Run workflow`。本地想复现同样流程直接跑 `./gradlew testDebugUnitTest assembleDebug`。
 
 ### 构建验证记录
 
@@ -388,6 +388,13 @@ keytool -genkeypair -keystore keystore/release.jks -alias n3deck \
 ---
 
 ## 附录、版本变更
+
+### v1.2.4（修复部分手机 N3 按键无反应）
+
+- 输入报告解析兼容"带 1 字节 Report ID 前缀"的格式（`00 41 43 4B ...`，事件码/状态相对 `ACK` 位置取），修复部分手机上能连接、但按键/旋钮全部无反应的问题。
+- 打开接口后补发 HID `SET_IDLE` 控制请求，避免个别固件不主动上报中断 IN 报告。
+- 收到无法解析的输入包时，把长度与前 24 字节十六进制写入日志（前 8 个包 + 之后每 50 个），便于真机定位输入格式。
+- 新增 3 项协议单元测试（共 46 项）。
 
 ### v1.2.3（横屏布局）
 

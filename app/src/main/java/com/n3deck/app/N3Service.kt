@@ -165,6 +165,7 @@ class N3Service : Service() {
     private var currentConfig: DeckConfig? = null
 
     private var readThread: Thread? = null
+    private var rawPacketCount = 0
     private var lastHeartbeatAt = 0L
     private var lastScrollAt = 0L
     private var lastHvacAt = 0L
@@ -372,7 +373,19 @@ class N3Service : Service() {
                 }
                 if (n > 0) {
                     val event = N3Protocol.parseEvent(buf, n)
-                    if (event != null) onEvent(event)
+                    if (event != null) {
+                        onEvent(event)
+                    } else {
+                        // 诊断：收到无法解析的输入包时把前 24 字节写进日志（前 8 个包 + 之后每 50 个包记一次），
+                        // 方便确认真机输入报告的实际格式。
+                        rawPacketCount++
+                        if (rawPacketCount <= 8 || rawPacketCount % 50 == 0) {
+                            log(
+                                "EVT",
+                                "未识别输入包 #$rawPacketCount len=$n hex=${N3Protocol.hex(buf, n, 24)}"
+                            )
+                        }
+                    }
                 } else if (!t.isDevicePresent()) {
                     control.execute { if (transport === t) disconnectInternal("设备已拔出") }
                     break

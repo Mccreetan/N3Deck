@@ -68,6 +68,11 @@ class N3Transport(
                 inEndpoint = inn
                 outEndpoint = out
                 interfaceId = intf.id
+                // 让 HID 设备在有按键变化时持续上报（SET_IDLE, wValue=0, 无限期）。
+                // 部分固件未收到该请求时可能不主动发中断 IN 报告，表现为"能连接但所有按键无反应"。
+                runCatching {
+                    conn.controlTransfer(0x21, 0x0A, 0x0000, intf.id, null, 0, 500)
+                }
                 return ("接口 %d (class=%d) · OUT=0x%02X/%dB · IN=0x%02X/%dB")
                     .format(
                         intf.id, intf.interfaceClass,

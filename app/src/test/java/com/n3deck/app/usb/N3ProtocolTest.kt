@@ -130,4 +130,33 @@ class N3ProtocolTest {
         assertEquals(0x77, e.code)
         assertEquals(0x01, e.state)
     }
+
+    @Test
+    fun input_report_with_leading_report_id_is_parsed() {
+        // 原始 USB 读到的输入报告：第 0 字节是 Report ID 0x00，随后才是 "ACK"
+        val buf = ByteArray(N3Protocol.IN_REPORT_SIZE)
+        buf[0] = 0x00
+        buf[1] = 0x41; buf[2] = 0x43; buf[3] = 0x4B
+        buf[10] = 0x01 // LCD 键 0
+        buf[11] = 0x01 // 按下
+        val e = N3Protocol.parseEvent(buf, buf.size)
+        assertEquals(N3Event.Key(0, true), e)
+    }
+
+    @Test
+    fun knob_rotation_with_leading_report_id_is_parsed() {
+        val buf = ByteArray(N3Protocol.IN_REPORT_SIZE)
+        buf[0] = 0x00
+        buf[1] = 0x41; buf[2] = 0x43; buf[3] = 0x4B
+        buf[10] = 0x51 // 顶部旋钮顺时针
+        buf[11] = 0x01
+        assertEquals(N3Event.KnobRotate(2, 1), N3Protocol.parseEvent(buf, buf.size))
+    }
+
+    @Test
+    fun has_ack_prefix_detects_shifted_header() {
+        val buf = ByteArray(32)
+        buf[0] = 0x00; buf[1] = 0x41; buf[2] = 0x43; buf[3] = 0x4B
+        assertTrue(N3Protocol.hasAckPrefix(buf, buf.size))
+    }
 }

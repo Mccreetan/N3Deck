@@ -100,10 +100,27 @@ object N3Protocol {
      */
     fun parseEvent(buf: ByteArray, len: Int = buf.size): N3Event? {
         if (len < 11) return null
-        if (buf[0] != 0x41.toByte() || buf[1] != 0x43.toByte() || buf[2] != 0x4B.toByte()) return null
-        val code = buf[9].toInt() and 0xFF
-        val state = buf[10].toInt() and 0xFF
+        // 原始 USB（未经过 hidapi）读到的输入报告可能带 1 字节 Report ID（0x00）前缀：
+        //   [0x00]["ACK"][...][code@10][state@11]
+        // 而部分固件/驱动读出的数据不带前缀：
+        //   ["ACK"][...][code@9][state@10]
+        // 所以这里在 0..3 范围内定位 "ACK"，事件码/状态按 ACK 起始位置相对取。
+        var ack = -1
+        for (off in 0..3) {
+            if (off + 10 < len &&
+                buf[off] == 0x41.toByte() &&
+                buf[off + 1] == 0x43.toByte() &&
+                buf[off + 2] == 0x4B.toByte()
+            ) {
+                ack = off
+                break
+            }
+        }
+        if (ack < 0) return null
+        val code = buf[ack + 9].toInt() and 0xFF
+        val state = buf[ack + 10].toInt() and 0xFF
         if (code == 0 || code == 0xFF) return null
+        // 0x01 = 按下，0x02 = 松开；个别固件松开为 0x00，统一按非 0x01 视为松开。
         val pressed = state == 0x01
 
         keyCodes[code]?.let { return N3Event.Key(it, pressed) }
@@ -111,6 +128,15 @@ object N3Protocol {
         knobRotateCodes[code]?.let { (knob, delta) -> return N3Event.KnobRotate(knob, delta) }
         return N3Event.Raw(code, state)
     }
+
+    /** 输入包里是否出现了 "ACK" 字样（用于诊断未识别包） */
+    fun hasAckPrefix(buf: ByteArray, len: Int): Boolean =
+        (0..3).any { off ->
+            off + 2 < len &&
+                buf[off] == 0x41.toByte() &&
+                buf[off + 1] == 0x43.toByte() &&
+                buf[off + 2] == 0x4B.toByte()
+        }
 
     /** 调试用：把原始输入报告转成十六进制字符串。 */
     fun hex(buf: ByteArray, len: Int, max: Int = 32): String {
