@@ -10,7 +10,7 @@ import java.io.IOException
 
 /**
  * 基于 Android USB Host API 的 N3 原始 HID 传输层。
- * 通过中断/批量端点收发 1025 字节输出报告与 512 字节输入报告；
+ * 通过中断/批量端点收发 1024 字节输出报告与 512 字节输入报告（Android usbfs 直写，不带 Report ID 前缀）；
  * 写入失败时回退到 HID SET_REPORT 控制传输。
  */
 class N3Transport(
@@ -131,7 +131,7 @@ class N3Transport(
         return score
     }
 
-    /** 写入一条 1025 字节输出报告。 */
+    /** 写入一条 1024 字节输出报告。 */
     fun write(data: ByteArray): Boolean {
         synchronized(writeLock) {
             val conn = connection ?: return false

@@ -4,10 +4,12 @@ package com.n3deck.app.usb
  * 妙联宝 N3（Mirabox Stream Dock N3）USB HID 报文协议。
  *
  * 该协议由社区开源驱动（mirajazz / soomfon / 官方 StreamDock SDK 的 N3 定义）整理而来：
- *  - 输出报告固定 1025 字节：第 0 字节为 Report ID（0x00），后 1024 字节为数据；
+ *  - 输出报告是 1024 字节的单个中断 OUT 传输：直接以 "CRT\0\0" 开头，**不带** Report ID 字节
+ *    （Linux hidraw/hidapi 发送时那个 0x00 会被内核当作 Report ID 剥掉；Android usbfs 直写必须自己省掉，
+ *    否则设备收到的命令整体错位 1 字节，不会进入主机接管会话，也就永远不发按键输入报告）；
  *  - 命令数据前缀为 "CRT\0\0"（0x43 0x52 0x54 0x00 0x00），后接 3 字节命令字；
- *  - 输入报告 512 字节，以 "ACK"（0x41 0x43 0x4B）开头，
- *    第 9 字节为事件码，第 10 字节为状态（0x01=按下，0x02=松开）；
+ *  - 输入报告 512 字节，以 "ACK"（0x41 0x43 0x4B）开头（或带 1 字节 0x00 前缀），
+ *    第 9 字节为事件码，第 10 字节为状态（官方 N3V25 SDK：0x01=按下，0x00=松开）；
  *  - 每个 LCD 键为 64×64 JPEG（顺时针旋转 90° 后发送）；
  *  - 每 10 秒需发送一次 CONNECT 心跳，否则固件会进入空闲/休眠。
  *
@@ -15,7 +17,7 @@ package com.n3deck.app.usb
  */
 object N3Protocol {
 
-    const val REPORT_SIZE = 1025
+    const val REPORT_SIZE = 1024
     const val PAYLOAD_SIZE = 1024
     const val IN_REPORT_SIZE = 512
 
@@ -26,11 +28,11 @@ object N3Protocol {
 
     private val CRT_HEADER = byteArrayOf(0x43, 0x52, 0x54, 0x00, 0x00) // "CRT\0\0"
 
-    /** 把 ≤1024 字节的数据打包成 1025 字节报告（首字节 Report ID = 0）。 */
+    /** 把 ≤1024 字节的数据补齐为 1024 字节线上报文（不加 Report ID 前缀）。 */
     private fun report(data: ByteArray): ByteArray {
         require(data.size <= PAYLOAD_SIZE) { "payload too large: ${data.size}" }
         val out = ByteArray(REPORT_SIZE)
-        System.arraycopy(data, 0, out, 1, data.size)
+        System.arraycopy(data, 0, out, 0, data.size)
         return out
     }
 
@@ -74,7 +76,7 @@ object N3Protocol {
         key + 1
     )
 
-    /** 图像数据分片（每片最多 1024 字节 JPEG，自动加 Report ID）。 */
+    /** 图像数据分片（每片最多 1024 字节 JPEG，不足 1024 补零；不加 Report ID 前缀）。 */
     fun imageChunk(chunk: ByteArray): ByteArray = report(chunk)
 
     // ── 输入事件解析 ────────────────────────────────────────────────────────

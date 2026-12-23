@@ -22,62 +22,72 @@ class N3ProtocolTest {
     fun disconnect_frame() {
         val f = N3Protocol.cmdDisconnect()
         assertEquals(N3Protocol.REPORT_SIZE, f.size)
-        assertEquals(0, f[0].toInt())
-        assertArrayEquals(byteArrayOf(0x43, 0x52, 0x54, 0x00, 0x00), f.copyOfRange(1, 6))
-        assertEquals("DIS", ascii(f, 6, 3))
+        assertEquals(0x43, f[0].toInt())
+        assertArrayEquals(byteArrayOf(0x43, 0x52, 0x54, 0x00, 0x00), f.copyOfRange(0, 5))
+        assertEquals("DIS", ascii(f, 5, 3))
+        // 剩余字节补零到 1024
+        assertTrue(f.copyOfRange(8, 1024).all { it == 0.toByte() })
     }
 
     @Test
     fun brightness_frame() {
         val f = N3Protocol.cmdBrightness(70)
         assertEquals(N3Protocol.REPORT_SIZE, f.size)
-        assertEquals("LIG", ascii(f, 6, 3))
+        assertEquals("LIG", ascii(f, 5, 3))
+        assertEquals(0, f[8].toInt())
         assertEquals(0, f[9].toInt())
-        assertEquals(0, f[10].toInt())
-        assertEquals(70, f[11].toInt() and 0xFF)
+        assertEquals(70, f[10].toInt() and 0xFF)
     }
 
     @Test
     fun brightness_is_clamped() {
-        assertEquals(100, N3Protocol.cmdBrightness(300)[11].toInt() and 0xFF)
-        assertEquals(0, N3Protocol.cmdBrightness(-5)[11].toInt() and 0xFF)
+        assertEquals(100, N3Protocol.cmdBrightness(300)[10].toInt() and 0xFF)
+        assertEquals(0, N3Protocol.cmdBrightness(-5)[10].toInt() and 0xFF)
     }
 
     @Test
     fun clear_all_and_clear_key_frames() {
         val all = N3Protocol.cmdClearAll()
-        assertEquals("CLE", ascii(all, 6, 3))
-        assertEquals(0xFF, all[12].toInt() and 0xFF)
+        assertEquals("CLE", ascii(all, 5, 3))
+        assertEquals(0xFF, all[11].toInt() and 0xFF)
 
         val key2 = N3Protocol.cmdClearKey(2)
-        assertEquals("CLE", ascii(key2, 6, 3))
-        assertEquals(0x03, key2[12].toInt() and 0xFF)
+        assertEquals("CLE", ascii(key2, 5, 3))
+        assertEquals(0x03, key2[11].toInt() and 0xFF)
     }
 
     @Test
     fun stop_and_heartbeat_frames() {
-        assertEquals("STP", ascii(N3Protocol.cmdStop(), 6, 3))
-        assertEquals("CONNECT", ascii(N3Protocol.cmdHeartbeat(), 6, 7))
+        assertEquals("STP", ascii(N3Protocol.cmdStop(), 5, 3))
+        assertEquals("CONNECT", ascii(N3Protocol.cmdHeartbeat(), 5, 7))
     }
 
     @Test
     fun image_header_frame() {
         val f = N3Protocol.cmdImageHeader(key = 2, imageSize = 0x1234)
-        assertEquals("BAT", ascii(f, 6, 3))
+        assertEquals("BAT", ascii(f, 5, 3))
+        assertEquals(0, f[8].toInt())
         assertEquals(0, f[9].toInt())
-        assertEquals(0, f[10].toInt())
-        assertEquals(0x12, f[11].toInt() and 0xFF) // 长度高字节
-        assertEquals(0x34, f[12].toInt() and 0xFF) // 长度低字节
-        assertEquals(3, f[13].toInt())             // key + 1
+        assertEquals(0x12, f[10].toInt() and 0xFF) // 长度高字节
+        assertEquals(0x34, f[11].toInt() and 0xFF) // 长度低字节
+        assertEquals(3, f[12].toInt())             // key + 1
     }
 
     @Test
     fun image_chunk_has_report_id_and_payload() {
         val jpeg = ByteArray(1024) { (it % 251).toByte() }
         val f = N3Protocol.imageChunk(jpeg)
-        assertEquals(1025, f.size)
-        assertEquals(0, f[0].toInt())
-        assertArrayEquals(jpeg, f.copyOfRange(1, 1025))
+        assertEquals(1024, f.size)
+        assertArrayEquals(jpeg, f.copyOfRange(0, 1024))
+    }
+
+    @Test
+    fun short_image_chunk_is_zero_padded_to_1024() {
+        val tail = byteArrayOf(1, 2, 3, 4, 5)
+        val f = N3Protocol.imageChunk(tail)
+        assertEquals(1024, f.size)
+        assertArrayEquals(tail, f.copyOfRange(0, 5))
+        assertTrue(f.copyOfRange(5, 1024).all { it == 0.toByte() })
     }
 
     @Test
