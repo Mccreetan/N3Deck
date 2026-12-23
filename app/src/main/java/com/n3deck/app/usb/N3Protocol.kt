@@ -99,17 +99,16 @@ object N3Protocol {
      * @return 解析出的事件；非 ACK 包、写入确认（0xFF）、空事件返回 null；未知事件码返回 [N3Event.Raw]。
      */
     /**
-     * @param singleState 协议 v2 及更早的设备没有"按下/松开"两种状态（固件每次按键只发一个包，
-     *   状态字节不可靠），为 true 时把所有按键/旋钮按压包都当作"按下"；
-     *   v3 设备为 false，state 非 0 视为按下、0 视为松开。
+     * 从原始输入报告里取事件码与状态字节。
+     * 原始 USB（未经过 hidapi）读到的输入报告可能带 1 字节 Report ID（0x00）前缀：
+     *   [0x00]["ACK"][...][code@10][state@11]
+     * 也可能不带前缀：
+     *   ["ACK"][...][code@9][state@10]
+     * 因此在 0..3 范围内定位 "ACK"，事件码/状态按 ACK 起始位置相对取。
+     * @return (code, state)，不是合法按键包时返回 null
      */
-    fun parseEvent(buf: ByteArray, len: Int = buf.size, singleState: Boolean = false): N3Event? {
+    private fun extract(buf: ByteArray, len: Int): Pair<Int, Int>? {
         if (len < 11) return null
-        // 原始 USB（未经过 hidapi）读到的输入报告可能带 1 字节 Report ID（0x00）前缀：
-        //   [0x00]["ACK"][...][code@10][state@11]
-        // 而部分固件/驱动读出的数据不带前缀：
-        //   ["ACK"][...][code@9][state@10]
-        // 所以这里在 0..3 范围内定位 "ACK"，事件码/状态按 ACK 起始位置相对取。
         var ack = -1
         for (off in 0..3) {
             if (off + 10 < len &&
@@ -125,15 +124,58 @@ object N3Protocol {
         val code = buf[ack + 9].toInt() and 0xFF
         val state = buf[ack + 10].toInt() and 0xFF
         if (code == 0 || code == 0xFF) return null
-        // v3：状态字节非 0 即按下，0 为松开（mirajazz / n3-rs 均按 state != 0 判断）。
-        // v2：固件不支持双状态（只发一个按键包，状态字节恒按"按下"处理，参考 mirajazz 的
-        //     supports_both_keypress_states=false 行为，忽略状态字节）。
-        val pressed = if (singleState) true else state != 0
+        return code to state
+    }
 
+    private fun mapEvent(code: Int, state: Int, pressed: Boolean): N3Event? {
         keyCodes[code]?.let { return N3Event.Key(it, pressed) }
         knobPressCodes[code]?.let { return N3Event.Key(KNOB_PRESS_BASE + it, pressed) }
         knobRotateCodes[code]?.let { (knob, delta) -> return N3Event.KnobRotate(knob, delta) }
         return N3Event.Raw(code, state)
+    }
+
+    /**
+     * 无状态解析（单元测试 / 一次性解析用）：v3 仅 state==0x01 视为按下；singleState=true 时恒为按下。
+     */
+    fun parseEvent(buf: ByteArray, len: Int = buf.size, singleState: Boolean = false): N3Event? {
+        val (code, state) = extract(buf, len) ?: return null
+        val pressed = if (singleState) true else state == 0x01
+        return mapEvent(code, state, pressed)
+    }
+
+    /**
+     * 带状态学习的按键事件解码器（每次连接建一个实例）。
+     *
+     * N3 家族不同固件对第 10 字节（状态）的约定不同：
+     *  - N3 V3.0（ArtInChip，实测 6602:1000，6603:1002 同系）：只有"按下"事件，状态字节恒为 0x00；
+     *  - 官方 StreamDock SDK 的 N3：0x01=按下，0x02=松开；
+     *  - mirajazz / 部分 v3 固件：非 0=按下，0x00=松开。
+     *
+     * 自适应规则：
+     *  - 0x02 一律视为松开（忽略）；
+     *  - 0x00：如果本次连接还没见过任何非 0 的按下状态，则视为按下（单状态固件）；
+     *          一旦见过非 0 按下，则 0x00 视为松开（双状态固件）；
+     *  - 其它非 0 值：视为按下，并记住"存在非 0 按下状态"；
+     *  - singleState=true（协议 v2）：全部视为按下。
+     */
+    class EventDecoder(private val singleState: Boolean = false) {
+        private var seenNonZeroPress = false
+
+        @Synchronized
+        fun parse(buf: ByteArray, len: Int = buf.size): N3Event? {
+            val (code, state) = extract(buf, len) ?: return null
+            val isKey = keyCodes.containsKey(code) || knobPressCodes.containsKey(code)
+            val pressed = when {
+                singleState -> true
+                state == 0x02 -> false
+                state == 0x00 -> !seenNonZeroPress
+                else -> {
+                    if (isKey) seenNonZeroPress = true
+                    true
+                }
+            }
+            return mapEvent(code, state, pressed)
+        }
     }
 
     /** 输入包里是否出现了 "ACK" 字样（用于诊断未识别包） */

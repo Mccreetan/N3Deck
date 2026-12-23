@@ -162,7 +162,7 @@ class N3ProtocolTest {
 
     @Test
     fun protocol_v2_single_state_treats_any_state_as_press() {
-        // 协议 v2（N3 6603:1002）：状态字节不可靠（这里用 0x00 验证），单状态模式下仍应识别为按下
+        // 协议 v2：状态字节不可靠（这里用 0x00 验证），单状态模式下仍应识别为按下
         val buf = ByteArray(N3Protocol.IN_REPORT_SIZE).also {
             it[0] = 0x41; it[1] = 0x43; it[2] = 0x4B
             it[9] = 0x02 // LCD 键 1
@@ -172,15 +172,40 @@ class N3ProtocolTest {
     }
 
     @Test
-    fun protocol_v3_release_state_is_not_press() {
-        val buf = ByteArray(N3Protocol.IN_REPORT_SIZE).also {
-            it[0] = 0x41; it[1] = 0x43; it[2] = 0x4B
-            it[9] = 0x02
-            it[10] = 0x00 // 松开
-        }
-        assertEquals(N3Event.Key(1, false), N3Protocol.parseEvent(buf, buf.size, singleState = false))
-        // 状态字节非 0 均视为按下（1 或 2 都算按下）
-        buf[10] = 0x02
-        assertEquals(N3Event.Key(1, true), N3Protocol.parseEvent(buf, buf.size, singleState = false))
+    fun stateless_parser_press_is_state_01() {
+        assertEquals(N3Event.Key(1, true), N3Protocol.parseEvent(ack(0x02, 0x01)))
+        assertEquals(N3Event.Key(1, false), N3Protocol.parseEvent(ack(0x02, 0x02)))
+    }
+
+    @Test
+    fun decoder_v3_0_press_only_state_00_counts_as_press_every_time() {
+        // N3 V3.0（ArtInChip）：只有按下包，状态字节恒为 0x00
+        val d = N3Protocol.EventDecoder(singleState = false)
+        assertEquals(N3Event.Key(0, true), d.parse(ack(0x01, 0x00)))
+        assertEquals(N3Event.Key(0, true), d.parse(ack(0x01, 0x00)))
+        assertEquals(N3Event.Key(6, true), d.parse(ack(0x25, 0x00)))
+        assertEquals(N3Event.Key(9, true), d.parse(ack(0x33, 0x00)))
+    }
+
+    @Test
+    fun decoder_official_1_press_2_release() {
+        val d = N3Protocol.EventDecoder(singleState = false)
+        assertEquals(N3Event.Key(2, true), d.parse(ack(0x03, 0x01)))
+        assertEquals(N3Event.Key(2, false), d.parse(ack(0x03, 0x02)))
+        assertEquals(N3Event.Key(2, true), d.parse(ack(0x03, 0x01)))
+    }
+
+    @Test
+    fun decoder_nonzero_press_zero_release_learns_release_state() {
+        val d = N3Protocol.EventDecoder(singleState = false)
+        assertEquals(N3Event.Key(1, true), d.parse(ack(0x02, 0x01)))
+        assertEquals(N3Event.Key(1, false), d.parse(ack(0x02, 0x00)))
+        assertEquals(N3Event.Key(1, true), d.parse(ack(0x02, 0x01)))
+    }
+
+    @Test
+    fun decoder_knob_rotate_ignores_state() {
+        val d = N3Protocol.EventDecoder(singleState = false)
+        assertEquals(N3Event.KnobRotate(2, 1), d.parse(ack(0x51, 0x00)))
     }
 }

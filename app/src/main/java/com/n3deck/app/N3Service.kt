@@ -165,8 +165,6 @@ class N3Service : Service() {
     private var currentConfig: DeckConfig? = null
 
     private var readThread: Thread? = null
-    private var rawPacketCount = 0
-    private var parsedPacketCount = 0
     private var lastHeartbeatAt = 0L
     private var lastScrollAt = 0L
     private var lastHvacAt = 0L
@@ -363,63 +361,79 @@ class N3Service : Service() {
 
     private fun startReadLoop(t: N3Transport) {
         running = true
-        // 协议 v2（含妙联宝 N3 6603:1002）固件按键只有单一状态，状态字节不可靠
-        val singleState = (UsbDeviceCatalog.match(t.device)?.protocol ?: 3) <= 2
-        log("N3", "读线程启动 · 输入协议 ${if (singleState) "v2（单状态按键）" else "v3（按下/松开双状态）"} · 等待按键数据…")
-        readThread = Thread({
-            val buf = ByteArray(N3Protocol.IN_REPORT_SIZE)
-            var loops = 0
-            var packets = 0
-            var lastStatAt = SystemClock.elapsedRealtime()
-            try {
-            while (running && transport === t) {
-                val n = t.read(buf, 200)
-                loops++
-                val now = SystemClock.elapsedRealtime()
-                if (now - lastStatAt >= 30_000L) {
-                    lastStatAt = now
-                    log("N3", "读线程运行中：已循环 $loops 次，收到数据包 $packets 个")
-                }
-                if (n > 0) packets++
-                if (now - lastHeartbeatAt >= HEARTBEAT_INTERVAL_MS) {
-                    lastHeartbeatAt = now
-                    if (!t.write(N3Protocol.cmdHeartbeat())) {
-                        log("N3", "心跳发送失败，设备可能已断开")
-                        control.execute { if (transport === t) disconnectInternal("设备连接已断开") }
-                        break
-                    }
-                }
-                if (n > 0) {
-                    val event = N3Protocol.parseEvent(buf, n, singleState)
-                    if (event != null) {
-                        if (parsedPacketCount < 8) {
-                            parsedPacketCount++
-                            log("EVT", "输入包 #$parsedPacketCount len=$n hex=${N3Protocol.hex(buf, n, 16)}")
-                        }
-                        onEvent(event)
-                    } else {
-                        // 诊断：收到无法解析的输入包时把前 24 字节写进日志（前 8 个包 + 之后每 50 个包记一次），
-                        // 方便确认真机输入报告的实际格式。
-                        rawPacketCount++
-                        if (rawPacketCount <= 8 || rawPacketCount % 50 == 0) {
-                            log(
-                                "EVT",
-                                "未识别输入包 #$rawPacketCount len=$n hex=${N3Protocol.hex(buf, n, 24)}"
-                            )
-                        }
-                    }
-                } else if (!t.isDevicePresent()) {
-                    control.execute { if (transport === t) disconnectInternal("设备已拔出") }
-                    break
-                }
-            }
-            } catch (e: Throwable) {
-                log("N3", "读线程异常退出：${e.javaClass.simpleName}: ${e.message}")
-            }
-        }, "n3-read").apply {
-            isDaemon = true
-            start()
+        val proto = UsbDeviceCatalog.match(t.device)?.protocol ?: 3
+        val singleState = proto <= 2
+        val decoder = N3Protocol.EventDecoder(singleState)
+        val inputs = t.inputEndpoints()
+        val epText = inputs.joinToString("、") {
+            "0x%02X(接口%d%s)".format(it.endpoint.address, it.interfaceId, if (it.primary) "主" else "备")
         }
+        log("N3", "输入监听启动 · 协议 v$proto${if (singleState) "单状态" else "双状态"} · 端点 $epText · 等待按键数据…")
+
+        val loops = java.util.concurrent.atomic.AtomicInteger(0)
+        val packets = java.util.concurrent.atomic.AtomicInteger(0)
+        val parsedLogs = java.util.concurrent.atomic.AtomicInteger(0)
+        val rawLogs = java.util.concurrent.atomic.AtomicInteger(0)
+        val lastStatAt = java.util.concurrent.atomic.AtomicLong(SystemClock.elapsedRealtime())
+
+        val threads = inputs.mapIndexed { idx, info ->
+            val isPrimary = idx == 0
+            Thread({
+                val buf = ByteArray(N3Protocol.IN_REPORT_SIZE)
+                try {
+                    while (running && transport === t) {
+                        val n = t.readFrom(info.endpoint, buf, 200)
+                        loops.incrementAndGet()
+                        val now = SystemClock.elapsedRealtime()
+                        if (isPrimary) {
+                            if (now - lastStatAt.get() >= 30_000L) {
+                                lastStatAt.set(now)
+                                log("N3", "读线程运行中：已循环 ${loops.get()} 次，收到数据包 ${packets.get()} 个")
+                            }
+                            if (now - lastHeartbeatAt >= HEARTBEAT_INTERVAL_MS) {
+                                lastHeartbeatAt = now
+                                if (!t.write(N3Protocol.cmdHeartbeat())) {
+                                    log("N3", "心跳发送失败，设备可能已断开")
+                                    control.execute { if (transport === t) disconnectInternal("设备连接已断开") }
+                                    break
+                                }
+                            }
+                        }
+                        if (n > 0) {
+                            packets.incrementAndGet()
+                            val event = decoder.parse(buf, n)
+                            if (event != null) {
+                                val k = parsedLogs.incrementAndGet()
+                                if (k <= 12) {
+                                    log(
+                                        "EVT",
+                                        "输入包 #$k 端点=0x%02X len=$n hex=${N3Protocol.hex(buf, n, 16)}"
+                                            .format(info.endpoint.address)
+                                    )
+                                }
+                                onEvent(event)
+                            } else {
+                                // 诊断：收到无法解析的输入包时把前 24 字节写进日志（前 8 个包 + 之后每 50 个包记一次）
+                                val r = rawLogs.incrementAndGet()
+                                if (r <= 8 || r % 50 == 0) {
+                                    log(
+                                        "EVT",
+                                        "未识别输入包 #$r 端点=0x%02X len=$n hex=${N3Protocol.hex(buf, n, 24)}"
+                                            .format(info.endpoint.address)
+                                    )
+                                }
+                            }
+                        } else if (isPrimary && !t.isDevicePresent()) {
+                            control.execute { if (transport === t) disconnectInternal("设备已拔出") }
+                            break
+                        }
+                    }
+                } catch (e: Throwable) {
+                    log("N3", "读线程异常退出(0x%02X)：${e.javaClass.simpleName}: ${e.message}".format(info.endpoint.address))
+                }
+            }, "n3-read-$idx").apply { isDaemon = true; start() }
+        }
+        readThread = threads.firstOrNull()
     }
 
     private fun onEvent(event: N3Event) {

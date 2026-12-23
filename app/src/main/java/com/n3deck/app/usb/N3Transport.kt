@@ -23,8 +23,13 @@ class N3Transport(
     private var outEndpoint: UsbEndpoint? = null
     private var interfaceId: Int = -1
     private val writeLock = Any()
+    private val claimedInterfaces = linkedSetOf<Int>()
+    private val extraInEndpoints = mutableListOf<Pair<UsbEndpoint, Int>>()
 
     val isOpen: Boolean get() = connection != null
+
+    /** 一个可监听的输入端点及其所属接口；primary=true 表示写命令所在的主接口上的 IN 端点。 */
+    data class InputEndpoint(val endpoint: UsbEndpoint, val interfaceId: Int, val primary: Boolean)
 
     /**
      * 打开设备并声明接口。
@@ -68,6 +73,27 @@ class N3Transport(
                 inEndpoint = inn
                 outEndpoint = out
                 interfaceId = intf.id
+                claimedInterfaces.add(intf.id)
+                // 复合设备（如 N3 V3 带独立键盘接口）可能还有其它 IN 端点：全部接管并监听，
+                // 哪个端点上有 ACK 按键报告就由哪个线程解析。
+                extraInEndpoints.clear()
+                for (i in 0 until device.interfaceCount) {
+                    val other = device.getInterface(i)
+                    if (other.id == intf.id) continue
+                    val ins = (0 until other.endpointCount)
+                        .map { other.getEndpoint(it) }
+                        .filter {
+                            (it.type == UsbConstants.USB_ENDPOINT_XFER_INT ||
+                                it.type == UsbConstants.USB_ENDPOINT_XFER_BULK) &&
+                                it.direction == UsbConstants.USB_DIR_IN
+                        }
+                    if (ins.isEmpty()) continue
+                    val ok = runCatching { conn.claimInterface(other, true) }.getOrDefault(false)
+                    if (ok) {
+                        claimedInterfaces.add(other.id)
+                        ins.forEach { extraInEndpoints.add(it to other.id) }
+                    }
+                }
                 // 让 HID 设备在有按键变化时持续上报（SET_IDLE, wValue=0, 无限期）。
                 // 部分固件未收到该请求时可能不主动发中断 IN 报告，表现为"能连接但所有按键无反应"。
                 runCatching {
@@ -129,16 +155,29 @@ class N3Transport(
         }
     }
 
-    /** 读取一条输入报告。返回读到的字节数；超时返回 0；异常返回 -1。 */
-    fun read(buffer: ByteArray, timeoutMs: Int): Int {
+    /** 主 IN 端点 + 其它接口上的 IN 端点，供读线程逐一监听。 */
+    fun inputEndpoints(): List<InputEndpoint> {
+        val list = mutableListOf<InputEndpoint>()
+        inEndpoint?.let { list.add(InputEndpoint(it, interfaceId, true)) }
+        extraInEndpoints.forEach { (ep, iface) -> list.add(InputEndpoint(ep, iface, false)) }
+        return list
+    }
+
+    /** 从指定输入端点读取一条报告。返回读到的字节数；超时返回 0；异常返回 -1。 */
+    fun readFrom(ep: UsbEndpoint, buffer: ByteArray, timeoutMs: Int): Int {
         val conn = connection ?: return -1
-        val ep = inEndpoint ?: return -1
         return try {
             val n = conn.bulkTransfer(ep, buffer, buffer.size, timeoutMs)
             if (n < 0) 0 else n
         } catch (t: Throwable) {
             -1
         }
+    }
+
+    /** 读取主 IN 端点的一条输入报告。返回读到的字节数；超时返回 0；异常返回 -1。 */
+    fun read(buffer: ByteArray, timeoutMs: Int): Int {
+        val ep = inEndpoint ?: return -1
+        return readFrom(ep, buffer, timeoutMs)
     }
 
     fun isDevicePresent(): Boolean =
@@ -151,9 +190,11 @@ class N3Transport(
             inEndpoint = null
             outEndpoint = null
             if (conn != null) {
-                runCatching {
-                    if (interfaceId >= 0) conn.releaseInterface(device.getInterface(interfaceId))
+                for (id in claimedInterfaces) {
+                    runCatching { conn.releaseInterface(device.getInterface(id)) }
                 }
+                claimedInterfaces.clear()
+                extraInEndpoints.clear()
                 runCatching { conn.close() }
             }
         }
